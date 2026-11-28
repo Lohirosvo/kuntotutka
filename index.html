@@ -1,0 +1,257 @@
+<!doctype html>
+<html lang="fi">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="theme-color" content="#0a2150">
+<meta name="robots" content="noindex">
+<title>Kuntotutka</title>
+<!--
+  Kuntotutka v001 (28.11.2026) – Garmin-datan oma sivu ja yhteisen moduulin (garmin-v1.js) kehityspaikka.
+  Avain ja data vain tämän puhelimen selaimessa; ks. garmin-v1.js:n alun turvahuomiot.
+-->
+<style>
+  :root {
+    --kortti: rgba(9, 36, 88, 0.92); --reuna: #2c78c8; --teksti: #eef7ff; --hiljainen: #a9c7e4;
+    --otsikko: #ffc928; --tutka: #7dff5a; --keltainen: #ffc928; --punainen: #ff6b6b; --syote: #071a3f; --raja: #24538f; --info: #6fd3ff;
+  }
+  * { box-sizing: border-box; }
+  [hidden] { display: none !important; }
+  html, body { margin: 0; color: var(--teksti); font: 17px/1.4 system-ui, -apple-system, "Segoe UI", Roboto, sans-serif; }
+  body { background: radial-gradient(ellipse at 50% -10%, #1f6fc9 0%, #0d3a7a 38%, #0a2150 70%, #061634 100%);
+    background-attachment: fixed; min-height: 100vh; padding: 12px; padding-top: calc(12px + env(safe-area-inset-top)); }
+  h1 { margin: 0 0 2px; font: 900 24px/1.1 system-ui, sans-serif; text-transform: uppercase; letter-spacing: .04em;
+    background: linear-gradient(180deg, #ffe082 10%, #ffb300 60%, #ff8f00 100%); -webkit-background-clip: text; background-clip: text; color: transparent; }
+  h2 { margin: 0 0 8px; font-size: 18px; color: var(--otsikko); }
+  .kortti { background: var(--kortti); border: 1px solid var(--reuna); border-radius: 12px; padding: 12px; margin: 12px 0;
+    box-shadow: 0 0 14px rgba(79, 195, 247, .22); }
+  .pieni { font-size: 14px; color: var(--hiljainen); }
+  label { display: block; margin: 10px 0 4px; }
+  input[type=password], select, textarea { width: 100%; padding: 10px; font-size: 17px; color: var(--teksti);
+    background: var(--syote); border: 1px solid var(--raja); border-radius: 8px; }
+  textarea { font-size: 13px; min-height: 140px; }
+  button.iso { font: 700 17px system-ui, sans-serif; padding: 12px 14px; border-radius: 10px; border: 0; margin: 10px 8px 0 0;
+    background: linear-gradient(180deg, #ffe082, #ffb300); color: #0a1f4d; }
+  button.iso:disabled { opacity: .5; }
+  button.toissijainen { background: rgba(127, 220, 255, .12); color: var(--teksti); border: 1px solid var(--raja); }
+  .ok { color: var(--tutka); }
+  .virhe { color: var(--punainen); }
+  .rullaa { overflow-x: auto; }
+  table.lista { width: 100%; border-collapse: collapse; font-size: 14px; margin: 6px 0; }
+  table.lista th, table.lista td { text-align: left; padding: 4px 6px; border-bottom: 1px solid var(--raja); vertical-align: top; }
+  table.lista th { color: var(--hiljainen); font-weight: 600; }
+  table.lista td.luku { text-align: right; white-space: nowrap; }
+  details summary { cursor: pointer; color: var(--info); margin: 8px 0; }
+  p { margin: 6px 0; }
+  #kuntokortti { font-size: 17px; }
+</style>
+</head>
+<body>
+<h1>Kuntotutka</h1>
+<div class="pieni">Garmin Epix → intervals.icu · yhteinen osa Pilkkitutkalle, Merilohitutkalle ja Uistelututkalle</div>
+
+<div class="kortti">
+  <h2>Aamun tila</h2>
+  <div id="kuntokortti"></div>
+</div>
+
+<div class="kortti">
+  <h2>14 päivää</h2>
+  <div id="paivat" class="pieni">Ei dataa vielä.</div>
+</div>
+
+<div class="kortti">
+  <h2>Aktiviteetit (30 pv)</h2>
+  <div id="aktiviteetit" class="pieni">Ei dataa vielä.</div>
+  <p class="pieni">Stravan kautta tulleiden aktiviteettien tietoja intervals.icu ei luovuta API:n kautta.
+    Garminista suoraan tulleet näkyvät normaalisti.</p>
+</div>
+
+<div class="kortti">
+  <h2>Avain</h2>
+  <div class="pieni">Avain lähtee vain intervals.icuun eikä ole koodissa eikä GitHubissa. Se tallentuu tämän puhelimen
+    selaimeen, ja sama avain toimii kaikissa lohirosvo.github.io-sovelluksissa tässä selaimessa.</div>
+  <div id="avainTila" class="pieni"></div>
+  <label for="avain">intervals.icu API-avain</label>
+  <input id="avain" type="password" autocomplete="off" autocapitalize="off" autocorrect="off" spellcheck="false">
+  <button id="tallenna" class="iso">Tallenna ja hae</button>
+  <button id="unohda" class="iso toissijainen">Unohda avain ja tiedot</button>
+</div>
+
+<div class="kortti">
+  <h2>Kartoitus</h2>
+  <div class="pieni">Mitä kenttiä Garminilta tulee. Karsintaa varten.</div>
+  <label for="jakso">Ajanjakso</label>
+  <select id="jakso">
+    <option value="7">7 päivää</option>
+    <option value="30" selected>30 päivää</option>
+    <option value="90">90 päivää</option>
+    <option value="365">365 päivää</option>
+  </select>
+  <button id="kartoita" class="iso">Kartoita</button>
+  <div id="kartoitusTila" class="pieni"></div>
+  <div id="kartoitus"></div>
+  <div id="kopioOsa" hidden>
+    <p class="pieni">Yhteenveto Claudelle sisältää vain kenttien nimet ja määrät, ei mittausarvoja.</p>
+    <button id="kopioi" class="iso">Kopioi yhteenveto</button>
+    <span id="kopioTila" class="pieni"></span>
+    <textarea id="kopioTeksti" readonly hidden></textarea>
+  </div>
+</div>
+
+<p class="pieni">Kuntotutka v001 · moduuli <span id="versio">–</span></p>
+
+<script src="garmin-v1.js"></script>
+<script>
+'use strict';
+const $ = id => document.getElementById(id);
+
+if (!window.Kuntotutka) {
+  document.body.insertAdjacentHTML('afterbegin', '<p class="virhe">garmin-v1.js ei latautunut. Tarkista, että se on varaston juuressa.</p>');
+} else {
+  const K = window.Kuntotutka, A = K.apu;
+  let yhteenveto = '';
+  let korttiOhjain = null;
+  $('versio').textContent = K.versio;
+
+  function taulukko(otsikot, rivit, lukusarakkeet) {
+    const kehys = document.createElement('div');
+    kehys.className = 'rullaa';
+    const t = document.createElement('table');
+    t.className = 'lista';
+    const ots = t.createTHead().insertRow();
+    for (const o of otsikot) { const th = document.createElement('th'); th.textContent = o; ots.appendChild(th); }
+    const runko = t.createTBody();
+    for (const r of rivit) {
+      const tr = runko.insertRow();
+      r.forEach((solu, i) => { const td = tr.insertCell(); td.textContent = solu; if (lukusarakkeet && lukusarakkeet.includes(i)) td.className = 'luku'; });
+    }
+    kehys.appendChild(t);
+    return kehys;
+  }
+  function kappale(teksti, luokka) { const p = document.createElement('p'); p.textContent = teksti; if (luokka) p.className = luokka; return p; }
+
+  function piirraPaivat(vm) {
+    const el = $('paivat');
+    el.replaceChildren();
+    const hv = vm ? vm.hv : [];
+    if (!hv.length) { el.textContent = 'Ei dataa vielä. Garminin siirto intervals.icuun voi olla kesken.'; return; }
+    const rivit = hv.slice(-14).reverse().map(r => [
+      A.pv(r.id),
+      typeof r.restingHR === 'number' ? String(Math.round(r.restingHR)) : '–',
+      typeof r.hrv === 'number' ? String(Math.round(r.hrv)) : '–',
+      typeof r.sleepSecs === 'number' ? A.kesto(r.sleepSecs) : '–',
+      typeof r.steps === 'number' ? String(r.steps) : '–'
+    ]);
+    el.className = '';
+    el.appendChild(taulukko(['Päivä', 'Leposyke', 'HRV ms', 'Uni', 'Askeleet'], rivit, [1, 2, 3, 4]));
+  }
+  function piirraAktiviteetit(vm) {
+    const el = $('aktiviteetit');
+    el.replaceChildren();
+    const raja = A.siirra(A.paivays(new Date()), -29);
+    const akt = (vm ? vm.akt : []).filter(a => String(a.start_date_local || '') >= raja).slice().reverse();
+    if (!akt.length) { el.textContent = 'Ei aktiviteetteja viimeisen 30 päivän ajalta.'; el.className = 'pieni'; return; }
+    el.className = '';
+    const km = m => (typeof m === 'number' ? String(Math.round(m / 100) / 10).replace('.', ',') : '–');
+    el.appendChild(taulukko(['Päivä', 'Laji', 'Nimi', 'Kesto', 'km', 'Syke ka/max', 'Kuorma'],
+      akt.map(a => [
+        A.pv(a.start_date_local), a.type || '?', A.muotoile('name', a.name),
+        A.muotoile('moving_time', a.moving_time != null ? a.moving_time : a.elapsed_time), km(a.distance),
+        A.muotoile('', a.average_heartrate) + ' / ' + A.muotoile('', a.max_heartrate), A.muotoile('', a.icu_training_load)
+      ]), [3, 4, 5, 6]));
+  }
+  function piirraKaikki() { const vm = K.valimuisti(); piirraPaivat(vm); piirraAktiviteetit(vm); naytaAvainTila(); }
+  function naytaAvainTila() { $('avainTila').textContent = K.avain() ? 'Avain on tallennettu tähän puhelimeen.' : 'Avainta ei ole tallennettu.'; }
+
+  function kaynnistaKortti(pakota) {
+    korttiOhjain = K.kortti($('kuntokortti'), { otsikko: '', pakota, paivitetty: piirraKaikki });
+  }
+
+  $('tallenna').addEventListener('click', () => {
+    const a = $('avain').value.trim();
+    if (!a) { $('avainTila').textContent = 'Liitä ensin avain.'; return; }
+    if (!K.asetaAvain(a)) { $('avainTila').textContent = 'Selain esti tallennuksen.'; return; }
+    $('avain').value = '';
+    naytaAvainTila();
+    kaynnistaKortti(true);
+  });
+  $('unohda').addEventListener('click', () => {
+    K.poistaAvain(); K.poistaData();
+    $('avain').value = '';
+    kaynnistaKortti(false);
+    piirraKaikki();
+    $('avainTila').textContent = 'Avain ja välimuisti poistettu tästä puhelimesta.';
+  });
+
+  // ---------- kartoitus (testisivun toiminto) ----------
+  $('kartoita').addEventListener('click', async () => {
+    const paivia = Number($('jakso').value);
+    $('kartoita').disabled = true;
+    $('kartoitusTila').textContent = 'Haetaan…';
+    $('kartoitusTila').className = 'pieni';
+    $('kartoitus').replaceChildren();
+    $('kopioOsa').hidden = true;
+    try {
+      const t = await K.hae({ paivia });
+      const out = $('kartoitus');
+      const hvK = A.kartoita(t.hv, 'id', ['id', 'updated']);
+      const hvT = hvK.filter(k => k.maara > 0), hvTyhjat = hvK.filter(k => k.maara === 0);
+      out.appendChild(kappale('Hyvinvointi: ' + t.hv.length + ' päivää / ' + paivia + '. Kenttiä, joissa arvoa: ' + hvT.length + '.'));
+      if (hvT.length) out.appendChild(taulukko(['Kenttä', 'Päiviä', 'Viimeisin', 'Pvm'],
+        hvT.map(k => [k.kentta, String(k.maara), A.muotoile(k.kentta, k.viimeisin), A.pv(k.pvm)]), [1]));
+      if (hvTyhjat.length) {
+        const d = document.createElement('details');
+        const s = document.createElement('summary'); s.textContent = 'Aina tyhjät kentät (' + hvTyhjat.length + ')';
+        d.appendChild(s); d.appendChild(kappale(hvTyhjat.map(k => k.kentta).join(', '), 'pieni'));
+        out.appendChild(d);
+      }
+      const lajit = new Map();
+      for (const a of t.akt) lajit.set(a.type || '?', (lajit.get(a.type || '?') || 0) + 1);
+      const lajiLista = [...lajit.entries()].sort((a, b) => b[1] - a[1]);
+      const aktK = A.kartoita(t.akt, 'start_date_local', ['id', 'icu_athlete_id']).filter(k => k.maara > 0);
+      out.appendChild(kappale('Aktiviteetit: ' + t.akt.length + ' kpl' + (lajiLista.length ? ' (' + lajiLista.map(([l, n]) => l + ' ' + n).join(', ') + ')' : '') + '.'));
+      if (aktK.length) {
+        const d = document.createElement('details');
+        const s = document.createElement('summary'); s.textContent = 'Aktiviteettikentät, joissa arvoa (' + aktK.length + ')';
+        d.appendChild(s);
+        d.appendChild(taulukko(['Kenttä', 'Kpl', 'Viimeisin'], aktK.map(k => [k.kentta, String(k.maara), A.muotoile(k.kentta, k.viimeisin)]), [1]));
+        out.appendChild(d);
+      }
+      yhteenveto = [
+        'Kuntotutka-kartoitus ' + A.paivays(new Date()) + ', jakso ' + t.oldest + '–' + t.newest,
+        'Hyvinvointi: ' + t.hv.length + ' päivää',
+        '  kentät, joissa arvo (päiviä): ' + (hvT.map(k => k.kentta + ' ' + k.maara).join(', ') || '–'),
+        '  aina tyhjät: ' + (hvTyhjat.map(k => k.kentta).join(', ') || '–'),
+        'Aktiviteetit: ' + t.akt.length + ' kpl; lajit: ' + (lajiLista.map(([l, n]) => l + ' ' + n).join(', ') || '–'),
+        '  kentät, joissa arvo (kpl): ' + (aktK.map(k => k.kentta + ' ' + k.maara).join(', ') || '–')
+      ].join('\n');
+      $('kopioOsa').hidden = false;
+      $('kopioTeksti').hidden = true;
+      $('kopioTila').textContent = '';
+      $('kartoitusTila').textContent = '';
+      piirraKaikki();
+      if (korttiOhjain) kaynnistaKortti(false);
+    } catch (e) {
+      $('kartoitusTila').textContent = K.virheTeksti(e);
+      $('kartoitusTila').className = 'virhe';
+    } finally {
+      $('kartoita').disabled = false;
+    }
+  });
+  $('kopioi').addEventListener('click', async () => {
+    try {
+      await navigator.clipboard.writeText(yhteenveto);
+      $('kopioTila').textContent = 'Kopioitu. Liitä se Clauden keskusteluun.';
+    } catch (e) {
+      const ta = $('kopioTeksti'); ta.value = yhteenveto; ta.hidden = false; ta.focus(); ta.select();
+      $('kopioTila').textContent = 'Kopiointi estettiin: kopioi teksti laatikosta.';
+    }
+  });
+
+  piirraKaikki();
+  kaynnistaKortti(false);
+}
+</script>
+</body>
+</html>
