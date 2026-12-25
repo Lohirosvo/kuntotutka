@@ -7,11 +7,12 @@
 <meta name="robots" content="noindex">
 <title>Unitutka</title>
 <!--
-  Unitutka v002 (25.12.2026) – uniosa Kuntotutkaan.
+  Unitutka v003 (25.12.2026) – uni ja päivän harjoitus Kuntotutkan datalla.
   Paikka: kuntotutka-varaston juuri, samassa kansiossa kuin garmin-v1.js. Osoite: lohirosvo.github.io/kuntotutka/unitutka.html
   Käyttää Kuntotutkan moduulia (avain, haku, välimuisti) sellaisenaan eikä muuta sitä.
-  Aamumerkinnät ja vuororytmi: vain tämän puhelimen selaimessa (localStorage 'unitutka_merkinnat', 'unitutka_asetukset').
+  Aamumerkinnät ja vuororytmi: vain tämän puhelimen selaimessa (localStorage 'unitutka_merkinnat', 'unitutka_asetukset', 'unitutka_treeni').
   v002: vuorot, kellonajat, hidas muutos (28 vs. 90 yötä), datan vaihtumispäivä, esimerkkiä ei voi kopioida.
+  v003: päivän harjoitusohje unesta, vuorosta, viikon työkuormasta ja tehdyistä harjoituksista. Omat kynnyssykkeet ovat vain puhelimessa.
 -->
 <style>
   :root {
@@ -88,6 +89,10 @@
   .laskuri div { grid-column: 1 / -1; }
   .viikko { display: flex; justify-content: space-between; align-items: center; gap: 10px; padding: 6px 0; border-bottom: 1px solid var(--raja); }
   .hidas { border-top: 1px solid var(--raja); padding-top: 10px; margin-top: 2px; }
+  .syyt { list-style: none; margin: 10px 0; padding: 10px 0 0; border-top: 1px solid var(--raja); } .syyt li { font-size: 15px; margin: 4px 0; }
+  .pvrivi { display: grid; grid-template-columns: 4.6em 5.6em 1fr; gap: 0 8px; padding: 7px 0; border-bottom: 1px solid var(--raja); font-size: 15px; font-variant-numeric: tabular-nums; }
+  .pvrivi .tyo { color: var(--hiljainen); } .pvrivi.nyt { font-weight: 700; background: rgba(127, 220, 255, .1); }
+  input[type=number] { font: inherit; color: var(--teksti); background: var(--syote); border: 1px solid var(--raja); border-radius: 8px; padding: 10px; min-height: 46px; width: 100%; }
   details { margin-top: 10px; }
   summary { cursor: pointer; color: var(--info); padding: 8px 0; min-height: 40px; }
   details ul { margin: 4px 0 8px; padding-left: 20px; }
@@ -119,6 +124,39 @@
       <button id="esimerkki" type="button">Näytä esimerkki</button>
     </div>
     <p id="haku" class="pieni" role="status"></p>
+  </section>
+
+  <section class="kortti" aria-labelledby="o-treeni">
+    <h2 id="o-treeni">Päivän harjoitus</h2>
+    <div id="treeni"></div>
+    <fieldset>
+      <legend>Tein harjoituksen</legend>
+      <div class="valinnat"><button id="teinTanaan" type="button">Tänään</button><button id="teinEilen" type="button">Eilen</button></div>
+      <div class="valinnat" id="tein" style="margin-top:6px"></div>
+      <div class="pieni" style="margin-top:8px">Kellon tallentamat harjoitukset tulevat itsestään. Korjaa tästä, jos laji on väärä tai harjoitus puuttuu.</div>
+    </fieldset>
+    <fieldset>
+      <legend>Työ</legend>
+      <button id="raskasPv" type="button">Tämä työpäivä oli tavallista raskaampi</button>
+      <div class="pieni" style="margin-top:8px">Viikon työkuorma:</div>
+      <div id="kuormat"></div>
+    </fieldset>
+    <p id="treeniTila" class="pieni virhe" role="status"></p>
+    <details id="viikkoOsa" open><summary>Viikon ohjelma</summary><div id="treeniViikko"></div></details>
+    <details><summary>Korjaa tämän viikon työpäiviä</summary>
+      <p class="pieni">Merkitse arkipyhä vapaaksi tai ylityölauantai vuoroksi.</p>
+      <div id="tyopaivat"></div>
+    </details>
+    <details id="treeniAsetukset"><summary>Kynnyssykkeet ja VK-harjoitukset</summary>
+      <div class="ajat">
+        <label>Aerobinen kynnys<input type="number" id="aer" inputmode="numeric" min="60" max="220"></label>
+        <label>Anaerobinen kynnys<input type="number" id="ana" inputmode="numeric" min="60" max="220"></label>
+      </div>
+      <p id="rajaTeksti" class="pieni"></p>
+      <button id="kehittava" type="button"></button>
+      <p class="pieni">Ota käyttöön vasta, kun työterveys tai lääkäri on katsonut tilanteesi.</p>
+      <p id="pohjaTeksti" class="pieni"></p>
+    </details>
   </section>
 
   <section class="kortti" aria-labelledby="o-aamu">
@@ -168,7 +206,7 @@
     <h2 id="o-vuorot">Vuorot</h2>
     <div id="vuorot"></div>
     <details id="viikotOsa" hidden><summary>Korjaa viikkoja</summary>
-      <p class="pieni">Kun korjaat viikon, sitä vanhemmat viikot vaihtuvat samassa rytmissä. Merkitse lomaviikko vapaaksi. Yksittäisen arkipyhän voit korjata aamumerkinnässä.</p>
+      <p class="pieni">Kun korjaat viikon, sitä vanhemmat viikot vaihtuvat samassa rytmissä. Merkitse lomaviikko vapaaksi. Yksittäisen arkipyhän voit korjata kohdassa Päivän harjoitus tai aamumerkinnässä.</p>
       <div id="viikot"></div>
     </details>
     <div class="laskuri">
@@ -219,6 +257,12 @@
         <li><span class="laji">Laskettu:</span> HRV:n ja leposykkeen viikkoraja määräytyy omasta yövaihtelustasi. Raja on mitoitettu simuloimalla niin, että turhia hälytyksiä tulee vähän.</li>
         <li><span class="laji">Laskettu:</span> vaikuttava tekijä merkitään selväksi, kun ero ylittää 99,8 %:n virhevälin ja molemmissa ryhmissä on vähintään 8 yötä.</li>
         <li><span class="laji">Arvaus:</span> alle 2 tunnin uni tulkitaan vajaaksi mittaukseksi ja jätetään pois. Kuukausi näytetään, kun siinä on vähintään 7 yötä. Liikuntapäivä on vähintään 20 minuutin aktiviteetti. Iltaliikunta päättyy klo 19 jälkeen.</li>
+        <li><span class="laji">Lähde:</span> harjoitus lopetetaan vähintään 4 h ennen nukahtamista. Silloin se ei näkynyt unessa (<a href="https://doaj.org/article/1dc9d3e0ebdf4b1d95d11eb0012ccbf7">14 689 ihmistä, Nature Communications 2025</a>).</li>
+        <li><span class="laji">Lähde:</span> HRV:n mukaan ohjattu harjoittelu on tutkimuksissa ollut vähintään yhtä hyvä kuin kiinteä ohjelma, mutta hyöty on pieni ja epävarma (<a href="https://www.ncbi.nlm.nih.gov/pmc/articles/PMC8507742/">katsaus 2021</a>).</li>
+        <li><span class="laji">Laskettu:</span> PK on aerobinen kynnys ja 15 lyöntiä sen alle. VK-vedot ovat kynnysten välissä 30–80 %:n kohdalla. Rajat ovat pyörälle, ja jalan lisätään 5 lyöntiä.</li>
+        <li><span class="laji">Arvaus:</span> alle 6 h unta, viime yön leposyke 5 yli normaalin, 3 annosta alkoholia tai raskas työpäivä keventää päivän. Alle 5 h unta tai flunssa on lepopäivä. Jos viikon HRV laskee tai leposyke nousee, VK jää pois.</li>
+        <li><span class="laji">Arvaus:</span> viikon tavoitteet. Raskas: vain painot. Tavallinen: painot ja kaksi lenkkiä. Kevyt: kolmas lenkki, kun pohjaa on. Iltavuoroviikko oletetaan raskaaksi, kunnes muutat sen.</li>
+        <li>Sovellus ei näe työpäivän sykettä. Siksi työkuorma merkitään itse.</li>
         <li>Univaiheita ei näytetä, koska ranteesta mitattuina ne ovat epätarkkoja.</li>
       </ul>
     </details>
@@ -228,7 +272,7 @@
       <div class="rivi" style="margin-top:8px"><button id="vie" type="button">Vie merkinnät tekstiksi</button><button id="tuo" type="button">Palauta tekstistä</button></div>
       <p id="varmuusTila" class="pieni" role="status"></p>
     </details>
-    <p class="pieni">Unitutka v002 · vertailu omiin lukuihin, ei terveysarvio</p>
+    <p class="pieni">Unitutka v003 · vertailu omiin lukuihin, ei terveysarvio</p>
   </section>
 </main>
 
@@ -336,7 +380,7 @@
   }
   function viikkovuoro(ma, V) { return V && V.vapaat && V.vapaat[ma] ? 'vapaa' : rytmi(ma, V); }
   function asetaViikko(V, ma, arvo) {
-    const u = { ankkurit: { ...(V && V.ankkurit) }, vapaat: { ...(V && V.vapaat) } };
+    const u = { ankkurit: { ...(V && V.ankkurit) }, vapaat: { ...(V && V.vapaat) }, paivat: { ...(V && V.paivat) } };
     if (arvo === 'vapaa') { u.vapaat[ma] = true; return u; }
     delete u.vapaat[ma];
     if (rytmi(ma, u) === arvo) return u;
@@ -347,11 +391,8 @@
   // Yön laji heräämispäivän mukaan: aamuvuoroon herääminen, iltavuoron jälkeinen yö tai vapaa.
   function yovuoro(pvm, V, M) {
     const m = M && M[pvm]; if (m && m.vuoro) return m.vuoro;
-    if (!V || !Object.keys(V.ankkurit || {}).length) return null;
-    const arki = s => vkpv(s) >= 1 && vkpv(s) <= 5, ed = siirra(pvm, -1);
-    if (arki(pvm) && viikkovuoro(maanantai(pvm), V) === 'aamu') return 'aamu';
-    if (arki(ed) && viikkovuoro(maanantai(ed), V) === 'ilta') return 'ilta';
-    return 'vapaa';
+    const a = tyopaiva(pvm, V), b = tyopaiva(siirra(pvm, -1), V);
+    return a === 'aamu' ? 'aamu' : b === 'ilta' ? 'ilta' : V && Object.keys(V.ankkurit || {}).length ? 'vapaa' : null;
   }
   const kloMin = s => { const m = /^([01]\d|2[0-3]):([0-5]\d)$/.exec(String(s || '')); return m ? +m[1] * 60 + +m[2] : null; };
   const minKlo = n => { n = ((Math.round(n) % 1440) + 1440) % 1440; return p2(Math.floor(n / 60)) + ':' + p2(n % 60); };
@@ -455,6 +496,128 @@
       return { kk, yot: u.length, uni: ka(u), alle: u.length ? u.filter(h => h < R.uniH).length / u.length : null, hrv: ka(l.map(r => r.hrv).filter(luku)), syke: ka(l.map(r => r.syke).filter(luku)) };
     }).filter(k => k.yot >= 7).reverse();
   }
+  // ---- Harjoitus (v003). T = { aer, ana, kehittava, kuorma: { maanantai: 'raskas' | 'tavallinen' | 'kevyt' }, raskaat: { pvm: true }, tehdyt: { pvm: ['pk', 'vk', 'painot'] } }
+  const H = {
+    uniLepo: 5, uniKevyt: 6, sykeYli: 5, alkoRaja: 3,            // arvauksia: milloin kevennetään
+    pkMin: 40, pkMax: 60, pkLisa: 5, pkPv: 56, vkPv: 42,         // lenkki pitenee 5 min jokaisesta aiemmasta lenkkiviikosta (8 viikon ajalta)
+    pohjaPv: 35, pohjaKpl: 3,                                    // VK vaatii pohjaa: 3 lenkkiä 5 viikossa
+    jalan: 5, pitkaMin: 120, tyoMin: 240, lepoH: 4
+  };
+  const LAJIT3 = ['pk', 'vk', 'painot'];
+  function tyopaiva(pvm, V) {
+    if (V && V.paivat && V.paivat[pvm]) return V.paivat[pvm];
+    if (!V || !Object.keys(V.ankkurit || {}).length) return null;
+    return vkpv(pvm) >= 1 && vkpv(pvm) <= 5 ? viikkovuoro(maanantai(pvm), V) : 'vapaa';
+  }
+  function asetaPaiva(V, pvm, arvo) {
+    const u = { ankkurit: { ...(V && V.ankkurit) }, vapaat: { ...(V && V.vapaat) }, paivat: { ...(V && V.paivat) } };
+    delete u.paivat[pvm]; if (tyopaiva(pvm, u) !== arvo) u.paivat[pvm] = arvo; return u;
+  }
+  // Päivän työ: oma korjaus, sitten aamumerkintä, sitten rytmi.
+  function paivanTyo(pvm, V, M) {
+    const t = tyopaiva(pvm, V), m = M && M[pvm];
+    if (V && V.paivat && V.paivat[pvm]) return t;
+    if (m && m.vuoro === 'aamu') return 'aamu';
+    return m && m.vuoro === 'vapaa' && t === 'aamu' ? 'vapaa' : t;
+  }
+  // Sykerajat omista kynnyksistä (pyörällä mitattu). Jalan lisätään H.jalan.
+  function rajat(T) {
+    const a = T && T.aer, b = T && T.ana; if (!luku(a) || !luku(b) || b - a < 10) return null;
+    return { kevyt: a - 14, pk: [a - 15, a], vk: [Math.round(a + 0.3 * (b - a)), Math.round(a + 0.8 * (b - a))], ana: b };
+  }
+  function aktLaji(a, r) {
+    const m = (luku(a.moving_time) ? a.moving_time : 0) / 60, e = (luku(a.elapsed_time) ? a.elapsed_time : 0) / 60, tyyppi = String(a.type || ''), nimi = String(a.name || '');
+    if (/weight|strength/i.test(tyyppi) || /paino|voima|kuntosali|strength/i.test(nimi)) return Math.max(m, e) >= 15 ? { laji: 'painot', min: Math.max(m, e) } : null;
+    const min = m || e; if (min < R.aktMin) return null;
+    if (min >= H.tyoMin) return { laji: null, min, pitka: true };                                  // työvuoro, kalastus tai muu koko päivän kuorma
+    const jalan = /run|walk|hike|snowshoe/i.test(tyyppi) ? H.jalan : 0, k = a.average_heartrate, x = a.max_heartrate, pitka = min >= H.pitkaMin;
+    if (r && luku(k)) {
+      if (k >= r.pk[1] + jalan || (luku(x) && x >= r.vk[1] + jalan && k >= r.pk[1] + jalan - 6)) return { laji: 'vk', min, pitka };
+      return { laji: k >= r.pk[0] + jalan - 3 ? 'pk' : 'kevyt', min, pitka };
+    }
+    return { laji: /walk/i.test(tyyppi) || min < 30 ? 'kevyt' : 'pk', min, pitka };
+  }
+  // Päivä -> tehdyt harjoitukset. Oma merkintä korvaa kellon tulkinnan siltä päivältä.
+  function harjoitukset(akt, T) {
+    const r = rajat(T), S = new Map(), ota = p => { if (!S.has(p)) S.set(p, { lajit: [], min: 0, pitka: false, oma: false }); return S.get(p); };
+    for (const a of (akt || [])) {
+      const p = String(a && a.start_date_local || '').slice(0, 10); if (!/^\d{4}-\d{2}-\d{2}$/.test(p)) continue;
+      const l = aktLaji(a, r); if (!l) continue;
+      const o = ota(p); if (l.pitka) o.pitka = true; if (l.laji && !o.lajit.includes(l.laji)) o.lajit.push(l.laji); if (l.laji && l.laji !== 'kevyt') o.min = Math.max(o.min, Math.round(l.min));
+    }
+    for (const [p, l] of Object.entries(T && T.tehdyt || {})) { const o = ota(p); o.lajit = l.concat(o.lajit.includes('kevyt') ? ['kevyt'] : []); o.oma = true; }
+    return S;
+  }
+  const treenit = o => (o ? o.lajit.filter(x => LAJIT3.includes(x)) : []);
+  function kuormaViikolle(ma, V, T) { return T && T.kuorma && T.kuorma[ma] || { ilta: 'raskas', vapaa: 'kevyt' }[viikkovuoro(ma, V)] || 'tavallinen'; }
+  function tavoite(ma, V, T, pohja, varo) {
+    const k = kuormaViikolle(ma, V, T), ilta = viikkovuoro(ma, V) === 'ilta', dev = !!(T && T.kehittava) && pohja && !varo;
+    if (k === 'raskas') return { pk: 0, vk: 0, painot: 1 };
+    if (k === 'tavallinen') return ilta ? { pk: 1, vk: 0, painot: 1 } : dev ? { pk: 1, vk: 1, painot: 1 } : { pk: 2, vk: 0, painot: 1 };
+    if (ilta) return dev ? { pk: 1, vk: 1, painot: 1 } : { pk: 2, vk: 0, painot: 1 };
+    return dev ? { pk: 2, vk: 1, painot: 1 } : { pk: pohja ? 3 : 2, vk: 0, painot: 1 };
+  }
+  // Tämän aamun valmius: 2 = suunnitelman mukaan, 1 = vain kevyttä, 0 = lepo.
+  function valmius(y, pvm, M, T, S) {
+    let taso = 2; const syyt = [], alas = (n, k, v) => { taso = Math.min(taso, n); syyt.push({ k, v, paha: true }); }, ok = (k, v) => syyt.push({ k, v, paha: false });
+    const m = M && M[pvm], yo = y.find(r => r.pvm === pvm), v = viikko(y, pvm), vm = v.tila === 'ok' ? v.mittarit : null;
+    if (m && m.sairas) alas(0, 'sairas');
+    else { const p = [siirra(pvm, -1), siirra(pvm, -2)].find(q => M && M[q] && M[q].sairas); if (p) alas(1, 'toipuu', p); }
+    if (!yo || !luku(yo.uni)) syyt.push({ k: 'uniPuuttuu', paha: false });
+    else if (yo.uni < H.uniLepo) alas(0, 'uni', yo.uni); else if (yo.uni < H.uniKevyt) alas(1, 'uni', yo.uni); else ok('uni', yo.uni);
+    if (yo && luku(yo.syke) && vm && vm.syke.pohja !== null && yo.syke - vm.syke.pohja >= H.sykeYli) alas(1, 'leposyke', yo.syke - vm.syke.pohja);
+    const hrv = !!vm && vm.hrv.tila === 'huomio', syke = !!vm && vm.syke.tila === 'huomio';
+    if (hrv && syke) alas(1, 'molemmat'); else if (hrv) syyt.push({ k: 'hrv', paha: true }); else if (syke) syyt.push({ k: 'syke', paha: true }); else if (vm && vm.hrv.tila === 'hyva') ok('hrv');
+    if (m && m.alko >= H.alkoRaja) alas(1, 'alko', m.alko);
+    if (m && m.tunne === 1) alas(1, 'tunne');
+    if (T && T.raskaat && T.raskaat[pvm]) alas(1, 'raskas');
+    return { taso, syyt, varo: hrv || syke };
+  }
+  // Loppuviikon paras järjestys: käy läpi kaikki sallitut vaihtoehdot ja valitsee vähiten kuormittavan, johon viikon tavoite mahtuu.
+  function suunnittele(alku, loppu, tarve, V, M, T, S, estetyt) {
+    const pvt = []; for (let p = alku; p <= loppu; p = siirra(p, 1)) pvt.push(p);
+    const teki = p => treenit(S.get(p)), putkiEnnen = (() => { let n = 0, p = siirra(alku, -1); while (n < 7 && teki(p).length) { n++; p = siirra(p, -1); } return n; })();
+    const tieto = pvt.map(p => ({ p, vk: vkpv(p), tyo: paivanTyo(p, V, M), raskas: kuormaViikolle(maanantai(p), V, T) === 'raskas', eilenIlta: paivanTyo(siirra(p, -1), V, M) === 'ilta' }));
+    let paras = null, valittu = [];
+    function sallittu(i, x) {
+      const d = tieto[i], ed = n => (i - n >= 0 ? (valittu[i - n] ? [valittu[i - n]] : []) : teki(siirra(d.p, -n))), tyossa = d.tyo === 'aamu' || d.tyo === 'ilta';
+      if (estetyt.has(d.p) || (d.raskas && tyossa) || (d.vk === 1 && d.tyo === 'aamu')) return false;
+      if (x === 'painot') return !ed(1).includes('painot');
+      if (x === 'vk') { const e = S.get(siirra(d.p, -1)); return d.tyo !== 'ilta' && !ed(1).some(q => q === 'vk' || q === 'painot') && !ed(2).includes('vk') && !(i === 0 && e && e.pitka); }
+      return true;
+    }
+    function hinta(i, x, putki) {
+      const d = tieto[i], tyossa = d.tyo === 'aamu' || d.tyo === 'ilta';
+      return { painot: 10, vk: 9, pk: 8 }[x] - (putki >= 1 ? 3 : 0) - (putki >= 2 ? 6 : 0) - (x === 'painot' && tyossa ? 4 : 0) - (d.eilenIlta && !tyossa ? (d.raskas ? 4 : 2) : 0)
+        - (d.vk === 5 ? 0.5 : 0) - (d.vk === 0 ? 0.5 : 0) - (x === 'vk' && d.vk <= 2 && d.vk > 0 ? 0.5 : 0) - 0.05 * i;
+    }
+    (function kay(i, t, summa, putki) {
+      if (i === pvt.length) { if (!paras || summa > paras.summa + 1e-9) paras = { summa, v: valittu.slice() }; return; }
+      valittu[i] = null; kay(i + 1, t, summa, 0);
+      for (const x of LAJIT3) if (t[x] > 0 && sallittu(i, x)) { valittu[i] = x; kay(i + 1, { ...t, [x]: t[x] - 1 }, summa + hinta(i, x, putki), putki + 1); valittu[i] = null; }
+    })(0, tarve, 0, putkiEnnen);
+    return new Map(pvt.map((p, i) => [p, paras.v[i]]));
+  }
+  function harjoitusohje(y, akt, V, M, T, pvm) {
+    const S = harjoitukset(akt, T), ma = maanantai(pvm), su = siirra(ma, 6), val = valmius(y, pvm, M, T, S);
+    const laske = (x, a, b) => { let n = 0; for (const [p, o] of S) if (p >= a && p <= b && treenit(o).some(q => x.includes(q))) n++; return n; };
+    const pohjaN = laske(['pk', 'vk'], siirra(ma, -H.pohjaPv), siirra(ma, -1)), pohja = pohjaN >= H.pohjaKpl;
+    const tav = tavoite(ma, V, T, pohja, val.varo), tehty = { pk: laske(['pk'], ma, pvm), vk: laske(['vk'], ma, pvm), painot: laske(['painot'], ma, pvm) };
+    const tarve = { pk: Math.max(0, tav.pk - tehty.pk - Math.max(0, tehty.vk - tav.vk)), vk: Math.max(0, tav.vk - tehty.vk), painot: Math.max(0, tav.painot - tehty.painot) };
+    const tanaan = treenit(S.get(pvm)), sairas = val.syyt.some(s => s.k === 'sairas'), estetyt = new Set();
+    if (tanaan.length || val.taso < 2) estetyt.add(pvm); if (sairas) estetyt.add(siirra(pvm, 1));
+    const suun = suunnittele(pvm, su, tarve, V, M, T, S, estetyt), olisi = val.taso < 2 && !tanaan.length ? suunnittele(pvm, su, tarve, V, M, T, S, new Set()).get(pvm) : null;
+    const lenkkiviikot = new Set(); for (const [p, o] of S) if (p >= siirra(ma, -H.pkPv) && p < ma && treenit(o).some(q => q !== 'painot')) lenkkiviikot.add(maanantai(p));
+    const laji = tanaan.length ? 'tehty' : val.taso === 0 ? 'lepo' : suun.get(pvm) || (val.taso === 1 && olisi ? 'kevyt' : 'lepo');
+    const paivat = []; for (let p = ma; p <= su; p = siirra(p, 1)) { const o = S.get(p); paivat.push({ p, tyo: paivanTyo(p, V, M), tehty: treenit(o), min: o ? o.min : 0, pitka: !!(o && o.pitka), suun: p >= pvm ? suun.get(p) || null : null }); }
+    const sma = siirra(ma, 7), pohja2 = laske(['pk', 'vk'], siirra(sma, -H.pohjaPv), siirra(sma, -1)) >= H.pohjaKpl;
+    return { pvm, ma, laji, tanaan, siirretty: olisi && olisi !== suun.get(pvm) ? olisi : null, siirtoPv: olisi ? [...suun].filter(([, x]) => x === olisi).map(([p]) => p)[0] || null : null,
+      tyo: paivanTyo(pvm, V, M), kuorma: kuormaViikolle(ma, V, T), taso: val.taso, varo: val.varo, syyt: val.syyt, tav, tehty, pohjaN, pohja, paivat,
+      pkMin: Math.min(H.pkMax, H.pkMin + H.pkLisa * lenkkiviikot.size), vedot: laske(['vk'], siirra(pvm, -H.vkPv), siirra(pvm, -1)) ? 3 : 2, rajat: rajat(T),
+      ensi: { ma: sma, vuoro: viikkovuoro(sma, V), kuorma: kuormaViikolle(sma, V, T), tav: tavoite(sma, V, T, pohja2, false) },
+      nelja: { pk: laske(['pk'], siirra(pvm, -27), pvm), vk: laske(['vk'], siirra(pvm, -27), pvm), painot: laske(['painot'], siirra(pvm, -27), pvm) } };
+  }
+
   // Keksitty data esimerkkiin (sama siemen, samat luvut)
   function esimerkki(tanaan, paivia) {
     let s = 20261225;
@@ -467,12 +630,12 @@
       const yv = yovuoro(id, V), uni = Math.max(3.5, 7 + (yv === 'aamu' ? -0.8 : yv === 'vapaa' ? 0.5 : 0) - (viime ? 0.7 : 0) + 0.75 * g());
       const hrv = 42 - 3 * Math.min(alko, 3) - (viime ? 6 : 0) - (liik ? 1 : 0) + 4 * g(), syke = 54 + 1.6 * Math.min(alko, 3) + (viime ? 2 : 0) + 1.6 * g();
       hv.push(rnd() < 0.05 ? { id } : { id, sleepSecs: Math.round(uni * 3600), hrv: Math.round(hrv), restingHR: Math.round(syke), sleepScore: Math.round(Math.min(98, Math.max(25, 74 + 9 * (uni - 7) + 0.8 * (hrv - 42) + 4 * g()))) });
-      if (liik) akt.push({ start_date_local: siirra(id, -1) + (ilta ? 'T18:40:00' : 'T12:10:00'), moving_time: 2700, elapsed_time: 3000 });
+      if (liik) akt.push({ start_date_local: siirra(id, -1) + (ilta ? 'T18:40:00' : 'T12:10:00'), moving_time: 2700, elapsed_time: 3000, type: ilta ? 'WeightTraining' : 'Ride', average_heartrate: ilta ? 101 : 116, max_heartrate: ilta ? 128 : 129 });
       if (i < 70 && rnd() < 0.9) M[id] = { tunne: Math.max(1, Math.min(5, Math.round(3 + 0.8 * (uni - 7) + 0.9 * g()))), alko, kahvi: rnd() < 0.35, sauna, sairas: rnd() < 0.04, valvoin: uni < 5.3, valot: yv === 'aamu' ? '21:30' : yv === 'ilta' ? '00:15' : '23:15', heras: yv === 'aamu' ? '05:00' : '08:00', vuoro: null };
     }
-    return { hv, akt, M, V, aktAlku: siirra(tanaan, -paivia) };
+    return { hv, akt, M, V, T: { aer: 125, ana: 155, kehittava: true, kuorma: { [maanantai(tanaan)]: 'tavallinen' }, raskaat: {}, tehdyt: {} }, aktAlku: siirra(tanaan, -paivia) };
   }
-  global.Uni = { R, yot, viikko, liukuva, tekijat, vertaa, tunneYhteys, kuukaudet, esimerkki, siirra, vkpv, ka, hajonta, luku, arvot, korrelaatio, tRaja, hidas, katkosVertailu, maanantai, viikkovuoro, asetaViikko, yovuoro, kloMin, sangyssa, valotPois, vuorotaulu };
+  global.Uni = { R, yot, viikko, liukuva, tekijat, vertaa, tunneYhteys, kuukaudet, esimerkki, siirra, vkpv, ka, hajonta, luku, arvot, korrelaatio, tRaja, hidas, katkosVertailu, maanantai, viikkovuoro, asetaViikko, yovuoro, kloMin, sangyssa, valotPois, vuorotaulu, minKlo, H, tyopaiva, asetaPaiva, paivanTyo, rajat, aktLaji, harjoitukset, kuormaViikolle, tavoite, valmius, suunnittele, harjoitusohje };
 })(typeof window !== 'undefined' ? window : globalThis);
 </script>
 
@@ -483,7 +646,7 @@
   'use strict';
   const U = window.Uni, K = window.Kuntotutka || null, R = U.R;
   const $ = id => document.getElementById(id);
-  const LS = 'unitutka_merkinnat', LSA = 'unitutka_asetukset';
+  const LS = 'unitutka_merkinnat', LSA = 'unitutka_asetukset', LST = 'unitutka_treeni';
   const LAJIT = { aamu: 'Aamuvuoroon', ilta: 'Iltavuorosta', vapaa: 'Vapaa' }, VIIKOT = { aamu: 'Aamuvuoro', ilta: 'Iltavuoro', vapaa: 'Vapaa' };
   const VK = ['su', 'ma', 'ti', 'ke', 'to', 'pe', 'la'];
   const KK = ['tammi', 'helmi', 'maalis', 'huhti', 'touko', 'kesä', 'heinä', 'elo', 'syys', 'loka', 'marras', 'joulu'];
@@ -510,9 +673,10 @@
   function kirjoitaM(m) { try { localStorage.setItem(LS, JSON.stringify({ versio: 1, m })); return true; } catch (e) { return false; } }
   let omatM = lueM();
   function siistiA(d) {
-    const u = { V: { ankkurit: {}, vapaat: {} }, heratys: d && U.kloMin(d.heratys) !== null ? d.heratys : null }, ma = k => /^\d{4}-\d{2}-\d{2}$/.test(k) && U.vkpv(k) === 1, V = d && d.V || {};
+    const u = { V: { ankkurit: {}, vapaat: {}, paivat: {} }, heratys: d && U.kloMin(d.heratys) !== null ? d.heratys : null }, ma = k => /^\d{4}-\d{2}-\d{2}$/.test(k) && U.vkpv(k) === 1, V = d && d.V || {};
     for (const [k, x] of Object.entries(V.ankkurit || {})) if (ma(k) && (x === 'aamu' || x === 'ilta')) u.V.ankkurit[k] = x;
     for (const [k, x] of Object.entries(V.vapaat || {})) if (ma(k) && x) u.V.vapaat[k] = true;
+    for (const [k, x] of Object.entries(V.paivat || {})) if (/^\d{4}-\d{2}-\d{2}$/.test(k) && LAJIT[x]) u.V.paivat[k] = x;
     return u;
   }
   function lueA() { try { return siistiA(JSON.parse(localStorage.getItem(LSA) || '{}')); } catch (e) { return siistiA(null); } }
@@ -559,12 +723,12 @@
     luonnos.valot = $('valot').value || null; luonnos.heras = $('heras').value || null;
     M()[valittuPv] = { ...luonnos };
     const ok = esim ? true : kirjoitaM(omatM);
-    piirraMerkinta(); piirraVuorot(); piirraTekijat();
+    piirraMerkinta(); piirraTreeni(); piirraVuorot(); piirraTekijat();
     const sg = U.sangyssa(valittuPv, luonnos.valot, luonnos.heras), yo = y.find(r => r.pvm === valittuPv);
     const lisa = (sg !== null ? ' Valot pois ja heräsin: ' + hm(sg) + (yo && yo.uni !== null ? ', kello laski unta ' + hm(yo.uni) : '') + '.' : '') + (luonnos.tunne ? '' : ' Tunne jäi valitsematta.');
     $('merkintaTila').textContent = esim ? 'Esimerkki: merkintää ei tallennettu puhelimeen.' : ok ? 'Tallennettu. Merkintöjä yhteensä ' + Object.keys(omatM).length + '.' + lisa : 'Selain esti tallennuksen, merkintä häviää kun sivu suljetaan.';
   });
-  $('poista').addEventListener('click', () => { delete M()[valittuPv]; if (!esim) kirjoitaM(omatM); avaaPv(valittuPv); piirraVuorot(); piirraTekijat(); $('merkintaTila').textContent = 'Merkintä poistettu.'; });
+  $('poista').addEventListener('click', () => { delete M()[valittuPv]; if (!esim) kirjoitaM(omatM); avaaPv(valittuPv); piirraTreeni(); piirraVuorot(); piirraTekijat(); $('merkintaTila').textContent = 'Merkintä poistettu.'; });
 
   // ---------- viikon tila ----------
   const MERKKI = { hyva: '✓', huomio: '!', kesken: '…' };
@@ -687,7 +851,7 @@
 
   // ---------- vuorot ----------
   const vkoNimi = ma => pv(ma) + '–' + pv(U.siirra(ma, 6));
-  function muutaV(uusi) { if (esim) esim.V = uusi; else { omatA.V = uusi; if (!kirjoitaA()) $('haku').textContent = 'Selain esti vuorojen tallennuksen.'; } piirraMerkinta(); piirraVuorot(); piirraTekijat(); }
+  function muutaV(uusi) { if (esim) esim.V = uusi; else { omatA.V = uusi; if (!kirjoitaA()) $('haku').textContent = 'Selain esti vuorojen tallennuksen.'; } piirraMerkinta(); piirraTreeni(); piirraVuorot(); piirraTekijat(); }
   function piirraVuorot() {
     const k = $('vuorot'), nyt = U.maanantai(tanaan()), asetettu = Object.keys(V().ankkurit).length > 0; k.replaceChildren(); $('viikotOsa').hidden = !asetettu;
     if (!asetettu) {
@@ -713,7 +877,99 @@
     $('valotPois').textContent = x ? 'Valot pois viimeistään ' + x.replace(':', '.') + ', jotta unta ehtii kertyä 7 h.' : 'Anna herätysaika, niin näet milloin valot pois.';
   }
   $('heratys').value = omatA.heratys || ''; piirraLaskuri();
-  $('heratys').addEventListener('input', () => { omatA.heratys = $('heratys').value || null; kirjoitaA(); piirraLaskuri(); });
+  $('heratys').addEventListener('input', () => { omatA.heratys = $('heratys').value || null; kirjoitaA(); piirraLaskuri(); piirraTreeni(); });
+
+  // ---------- päivän harjoitus ----------
+  const TYO = { aamu: 'Aamuvuoro', ilta: 'Iltavuoro', vapaa: 'Vapaa' }, KUORMAT = { raskas: 'Raskas', tavallinen: 'Tavallinen', kevyt: 'Kevyt' }, TREENI = { pk: 'PK-lenkki', vk: 'VK-harjoitus', painot: 'Painot' };
+  let teinEilen = false;
+  function siistiT(d) {
+    const u = { aer: null, ana: null, kehittava: !!(d && d.kehittava), kuorma: {}, raskaat: {}, tehdyt: {} }, pvOk = k => /^\d{4}-\d{2}-\d{2}$/.test(k), s = v => (v !== null && v !== '' && Number(v) >= 60 && Number(v) <= 220 ? Math.round(Number(v)) : null);
+    if (!d || typeof d !== 'object') return u;
+    u.aer = s(d.aer); u.ana = s(d.ana);
+    for (const [k, x] of Object.entries(d.kuorma || {})) if (pvOk(k) && U.vkpv(k) === 1 && KUORMAT[x]) u.kuorma[k] = x;
+    for (const [k, x] of Object.entries(d.raskaat || {})) if (pvOk(k) && x) u.raskaat[k] = true;
+    for (const [k, x] of Object.entries(d.tehdyt || {})) if (pvOk(k) && Array.isArray(x)) u.tehdyt[k] = Object.keys(TREENI).filter(q => x.includes(q));
+    return u;
+  }
+  function lueT() { try { return siistiT(JSON.parse(localStorage.getItem(LST) || '{}')); } catch (e) { return siistiT(null); } }
+  function kirjoitaT() { try { localStorage.setItem(LST, JSON.stringify({ versio: 1, ...omaT })); return true; } catch (e) { return false; } }
+  let omaT = lueT();
+  const T = () => (esim ? esim.T : omaT);
+  function muutaT(f) { f(T()); const ok = esim || kirjoitaT(); piirraTreeni(); if (!ok) $('treeniTila').textContent = 'Selain esti tallennuksen. Muutos häviää, kun sivu suljetaan.'; }
+  const ohje = () => U.harjoitusohje(y, data().akt, V(), M(), T(), tanaan());
+  function sykeTeksti(a, b) { const v = '\u2060–\u2060'; return a ? a + v + b + ' pyörällä, ' + (a + U.H.jalan) + v + (b + U.H.jalan) + ' jalan' : 'alle ' + b + ' pyörällä, alle ' + (b + U.H.jalan) + ' jalan'; }
+  function ohjeTeksti(o) {
+    const r = o.rajat, sairas = o.syyt.some(s => s.k === 'sairas');
+    if (o.laji === 'tehty') return ['Tänään tehty: ' + o.tanaan.map(x => TREENI[x].toLowerCase().replace('pk-', 'PK-').replace('vk-', 'VK-')).join(' ja ') + '.', 'Loppupäivä on palautumista.'];
+    if (o.laji === 'pk') return ['Tänään: PK-lenkki ' + o.pkMin + ' min.', (r ? 'Syke ' + sykeTeksti(r.pk[0], r.pk[1]) + '.' : 'Vauhti, jossa pystyt puhumaan koko ajan. Aseta kynnyssykkeet alla, niin näet sykerajat.') + (o.pohja ? '' : ' Valitse alussa pyörä tai reipas kävely.')];
+    if (o.laji === 'vk') return ['Tänään: VK-harjoitus, ' + o.vedot + ' × 10 min.', 'Lämmittele 15 min. ' + (r ? 'Vedot sykkeellä ' + sykeTeksti(r.vk[0], r.vk[1]) + '.' : 'Vedoissa hengästyt, mutta pystyt sanomaan lyhyen lauseen.') + ' Vetojen välissä 3 min kevyttä. Jäähdyttele 10 min.'];
+    if (o.laji === 'painot') return ['Tänään: painot, noin 45 min.', 'Ensin jalat, sitten soutu ja lankku, lopuksi penkki. 3 × 8–12 toistoa niin, että 2–3 jää varaan. Älä pidätä hengitystä.'];
+    const kavely = '20–30 min kävelyä' + (r ? ', syke alle ' + (r.kevyt + U.H.jalan) : '');
+    if (o.laji === 'kevyt') return ['Tänään: vain kevyttä.', kavely[0].toUpperCase() + kavely.slice(1) + ', tai lepo.'];
+    if (sairas) return ['Tänään: lepo.', 'Aloita vasta, kun olet oireeton. Ensimmäinen päivä on kevyt.'];
+    if (o.taso === 0) return ['Tänään: lepo.', 'Nuku ensi yönä pidempään. Harjoitus siirtyy.'];
+    return ['Tänään: lepo.', (o.kuorma === 'raskas' && o.tyo !== 'vapaa' ? 'Työ on tämän päivän kuorma.' : 'Lepopäivä kuuluu ohjelmaan.') + ' Halutessasi ' + kavely + '.'];
+  }
+  function aikaTeksti(o) {
+    if (!['pk', 'vk', 'painot'].includes(o.laji)) return '';
+    const vp = !esim && omatA.heratys ? U.valotPois(omatA.heratys) : null, raja = vp ? U.minKlo(Math.floor((U.kloMin(vp) + 1440 - U.H.lepoH * 60) / 15) * 15).replace(':', '.') : null;
+    if (o.tyo === 'ilta') return 'Aika: aamupäivällä, valmis vähintään 3 h ennen vuoroa.';
+    return 'Aika: ' + (o.tyo === 'aamu' ? 'pian vuoron jälkeen, ' : '') + (raja && o.tyo === 'aamu' ? 'valmis klo ' + raja + ' mennessä.' : 'valmis vähintään ' + U.H.lepoH + ' h ennen nukkumaanmenoa.');
+  }
+  function syyTeksti(s) {
+    return { sairas: () => 'Merkitsit tälle aamulle flunssan tai kivun.', toipuu: () => 'Merkitsit ' + pv(s.v) + ' flunssan tai kivun.', uni: () => 'Viime yö ' + hm(s.v) + (s.paha ? ', alle ' + (s.v < U.H.uniLepo ? U.H.uniLepo : U.H.uniKevyt) + ' h.' : '.'), uniPuuttuu: () => 'Viime yön unta ei ole vielä haettu. Jos nukuit alle 6 h, tee vain kevyttä.',
+      leposyke: () => 'Leposyke viime yönä ' + etu(s.v) + ' normaalista.', molemmat: () => 'Viikon HRV on laskenut ja leposyke noussut.', hrv: () => (s.paha ? 'Viikon HRV on laskenut: ei VK-harjoitusta.' : 'Viikon HRV omalla tasolla.'), syke: () => 'Viikon leposyke on noussut: ei VK-harjoitusta.',
+      alko: () => 'Alkoholia eilen illalla ' + s.v + ' annosta.', tunne: () => 'Uni tuntui huonolta (1/5).', raskas: () => 'Merkitsit työpäivän tavallista raskaammaksi.' }[s.k]();
+  }
+  const tavTeksti = t => [t.pk && 'PK ' + t.pk, t.vk && 'VK ' + t.vk, t.painot && 'painot ' + t.painot].filter(Boolean).join(', ');
+  function piirraTreeni() {
+    const o = ohje(), k = $('treeni'), [paa, teksti] = ohjeTeksti(o), aika = aikaTeksti(o); k.replaceChildren();
+    k.appendChild(el('p', 'paatelma', paa)); k.appendChild(el('p', '', teksti)); if (aika) k.appendChild(el('p', '', aika));
+    if (o.siirretty) k.appendChild(el('p', '', TREENI[o.siirretty] + (o.siirtoPv ? ' siirtyi: ' + VK[U.vkpv(o.siirtoPv)] + ' ' + pv(o.siirtoPv) : ' jää tällä viikolla väliin. Sitä ei tarvitse korvata.')));
+    const ul = el('ul', 'syyt'); const rivi = (paha, t) => { const li = el('li'); li.appendChild(el('span', 'merkki ' + (paha === null ? 'kesken' : paha ? 'huomio' : 'hyva'), paha === null ? '… ' : paha ? '! ' : '✓ ')); li.appendChild(document.createTextNode(t)); ul.appendChild(li); };
+    rivi(o.kuorma === 'raskas', (o.tyo ? TYO[o.tyo] : 'Vuororytmiä ei ole asetettu') + ', viikon työkuorma ' + KUORMAT[o.kuorma].toLowerCase() + '.');
+    for (const s of o.syyt) rivi(s.k === 'uniPuuttuu' ? null : s.paha, syyTeksti(s)); k.appendChild(ul);
+    if (['pk', 'vk', 'painot'].includes(o.laji)) k.appendChild(el('p', 'pieni', 'Rintakipu, huimaus tai poikkeava hengästyminen: lopeta heti. Jos rintakipu ei mene levossa ohi, soita 112.'));
+
+    const w = $('treeniViikko'); w.replaceChildren();
+    w.appendChild(el('p', '', 'Viikon tavoite: ' + tavTeksti(o.tav) + '. Tehty: ' + (tavTeksti(o.tehty) || 'ei vielä mitään') + '.'));
+    const LYH = { pk: 'PK', vk: 'VK', painot: 'Painot' };
+    for (const d of o.paivat) {
+      const nyt = d.p === o.pvm, r = el('div', 'pvrivi' + (nyt ? ' nyt' : '')); r.appendChild(el('span', '', VK[U.vkpv(d.p)] + ' ' + pv(d.p))); r.appendChild(el('span', 'tyo', d.tyo ? TYO[d.tyo] : '–'));
+      r.appendChild(el('span', '', d.tehty.length ? '✓ ' + d.tehty.map(x => LYH[x]).join(', ') + (d.min && d.tehty.length === 1 ? ' ' + d.min + ' min' : '') : d.suun ? LYH[d.suun] + (d.suun === 'pk' ? ' ' + o.pkMin + ' min' : d.suun === 'vk' ? ' ' + o.vedot + ' × 10 min' : '') : d.pitka ? 'Pitkä suoritus' : d.p < o.pvm ? '–' : nyt && o.laji === 'kevyt' ? 'Kevyt' : 'Lepo')); w.appendChild(r);
+    }
+    w.appendChild(el('p', 'pieni', 'Ensi viikko: ' + (o.ensi.vuoro ? VIIKOT[o.ensi.vuoro].toLowerCase() + ', ' : '') + 'työkuorma ' + KUORMAT[o.ensi.kuorma].toLowerCase() + '. Tavoite ' + tavTeksti(o.ensi.tav) + '.'));
+
+    const kk = $('kuormat'); kk.replaceChildren();
+    for (const [ma, n] of [[o.ma, 'Tämä viikko'], [o.ensi.ma, 'Ensi viikko']]) {
+      const l = el('label', 'viikko', n + ', ' + vkoNimi(ma)), q = el('select'); for (const [x, t] of Object.entries(KUORMAT)) { const op = el('option', '', t); op.value = x; q.appendChild(op); }
+      q.value = U.kuormaViikolle(ma, V(), T()); q.addEventListener('change', () => muutaT(t => { t.kuorma[ma] = q.value; })); l.appendChild(q); kk.appendChild(l);
+    }
+    const tp = $('tyopaivat'); tp.replaceChildren();
+    for (const d of o.paivat) {
+      const l = el('label', 'viikko', VK[U.vkpv(d.p)] + ' ' + pv(d.p)), q = el('select'); if (!d.tyo) { const op = el('option', '', 'Ei asetettu'); op.value = ''; q.appendChild(op); }
+      for (const [x, t] of Object.entries(TYO)) { const op = el('option', '', t); op.value = x; q.appendChild(op); }
+      q.value = d.tyo || ''; q.addEventListener('change', () => { if (q.value) muutaV(U.asetaPaiva(V(), d.p, q.value)); }); l.appendChild(q); tp.appendChild(l);
+    }
+    $('raskasPv').setAttribute('aria-pressed', String(!!T().raskaat[tanaan()]));
+    const tp2 = teinEilen ? U.siirra(tanaan(), -1) : tanaan(), nytTeh = U.harjoitukset(data().akt, T()).get(tp2);
+    $('teinTanaan').setAttribute('aria-pressed', String(!teinEilen)); $('teinEilen').setAttribute('aria-pressed', String(teinEilen));
+    for (const b of $('tein').children) b.setAttribute('aria-pressed', String(!!nytTeh && nytTeh.lajit.includes(b.dataset.k)));
+    $('kehittava').setAttribute('aria-pressed', String(T().kehittava)); $('kehittava').textContent = T().kehittava ? 'VK-harjoitukset käytössä' : 'Ota VK-harjoitukset käyttöön';
+    $('pohjaTeksti').textContent = 'Lisäksi tarvitaan pohjaa: ' + U.H.pohjaKpl + ' lenkkiä viidessä edellisessä viikossa. Nyt ' + o.pohjaN + '.';
+    $('rajaTeksti').textContent = o.rajat ? 'Rajat pyörällä: kevyt alle ' + o.rajat.kevyt + ', PK ' + o.rajat.pk.join('–') + ', VK-vedot ' + o.rajat.vk.join('–') + '. Jalan +' + U.H.jalan + '.' : T().aer && T().ana ? 'Anaerobisen kynnyksen pitää olla vähintään 10 lyöntiä korkeampi kuin aerobisen.' : 'Kynnykset löytyvät kuntotestin raportista.';
+  }
+  for (const [k, n] of [['pk', 'PK'], ['vk', 'VK'], ['painot', 'Painot']]) {
+    const b = el('button', '', n); b.type = 'button'; b.dataset.k = k;
+    b.addEventListener('click', () => { const p = teinEilen ? U.siirra(tanaan(), -1) : tanaan(), nyt = U.harjoitukset(data().akt, T()).get(p), l = nyt ? nyt.lajit.filter(x => TREENI[x]) : []; muutaT(t => { t.tehdyt[p] = l.includes(k) ? l.filter(x => x !== k) : l.concat(k); }); });
+    $('tein').appendChild(b);
+  }
+  $('teinTanaan').addEventListener('click', () => { teinEilen = false; piirraTreeni(); });
+  $('teinEilen').addEventListener('click', () => { teinEilen = true; piirraTreeni(); });
+  $('raskasPv').addEventListener('click', () => muutaT(t => { const p = tanaan(); if (t.raskaat[p]) delete t.raskaat[p]; else t.raskaat[p] = true; }));
+  $('kehittava').addEventListener('click', () => muutaT(t => { t.kehittava = !t.kehittava; }));
+  function kynnysKentat() { $('aer').value = T().aer || ''; $('ana').value = T().ana || ''; }
+  for (const k of ['aer', 'ana']) $(k).addEventListener('change', () => { const v = siistiT({ [k]: $(k).value })[k]; $('treeniTila').textContent = $(k).value && v === null ? 'Kynnyssykkeen pitää olla 60–220.' : ''; muutaT(t => { t[k] = v; }); });
 
   // ---------- tekijät ----------
   const LYHYT = { uni: e => etu(e.ero * 60), hrv: e => etu(e.ero / e.vertailu * 100), syke: e => etu(e.ero, 1) };
@@ -750,6 +1006,8 @@
     if (v.tila === 'ok') { const h = U.hidas(y, v.pvm); r.push('Hidas muutos, 28 yötä vs. edeltävät 90: ' + ['uni', 'hrv', 'syke'].map(q => { const x = h[q], f = q === 'uni' ? hm : z => des(z, 1); return q + ' ' + (x.valmis ? (x.selva ? '●' : '') + f(x.pohja) + ' → ' + f(x.ka) + (x.katkos ? ' (yli 28.11.)' : '') : 'kesken'); }).join(', ')); }
     const kv = U.katkosVertailu(y); r.push('Datan vaihto 28.11., 14 yötä ennen → jälkeen: ' + ['uni', 'hrv', 'syke'].map(q => { const f = q === 'uni' ? hm : z => des(z, 1); return q + ' ' + v0(kv[q].ennen, f) + ' → ' + v0(kv[q].jalkeen, f); }).join(', '));
     if (Object.keys(V().ankkurit).length) { r.push('Vuorot (viikko ' + U.maanantai(tanaan()) + ' = ' + U.viikkovuoro(U.maanantai(tanaan()), V()) + ', korjattuja ankkureita ' + Object.keys(V().ankkurit).length + ', vapaita viikkoja ' + Object.keys(V().vapaat).length + '):'); for (const x of U.vuorotaulu(y, V(), M())) r.push('  ' + x.laji + ': ' + x.yot + ' yötä, uni ' + v0(x.uni, hm) + ', alle 7 h ' + v0(x.alle, a => des(a * 100) + ' %') + ', HRV ' + v0(x.hrv, z => des(z, 1)) + ', syke ' + v0(x.syke, z => des(z, 1)) + ', valot pois ' + (x.valot || '–') + ' (n ' + x.valotN + '), sängyssä ' + v0(x.sangyssa, hm)); } else r.push('Vuorot: rytmiä ei ole asetettu');
+    const q0 = ohje(), nimi = x => (TREENI[x] || x); r.push('Harjoitus tänään: ' + ohjeTeksti(q0)[0] + (q0.siirretty ? ' (siirtyi: ' + nimi(q0.siirretty) + ')' : '') + ' Syyt: ' + q0.syyt.map(syyTeksti).join(' '));
+    r.push('  viikko ' + q0.ma + ': työkuorma ' + q0.kuorma + ', tavoite ' + tavTeksti(q0.tav) + ', tehty ' + (tavTeksti(q0.tehty) || '–') + '. 28 pv: PK ' + q0.nelja.pk + ', VK ' + q0.nelja.vk + ', painot ' + q0.nelja.painot + '. Pohja ' + q0.pohjaN + '/' + U.H.pohjaKpl + ', VK-harjoitukset ' + (T().kehittava ? 'käytössä' : 'pois') + (q0.rajat ? ', kynnykset ' + T().aer + '/' + T().ana : ', kynnyksiä ei asetettu'));
     r.push('Kuukaudet:'); for (const m of U.kuukaudet(y)) r.push('  ' + m.kk + ': uni ' + v0(m.uni, hm) + ' (' + m.yot + ' yötä, alle 7 h ' + v0(m.alle, a => des(a * 100) + ' %') + '), HRV ' + v0(m.hrv, x => des(x, 1)) + ', syke ' + v0(m.syke, x => des(x, 1)));
     r.push('Tekijät (● = selvä, 99,8 %):');
     for (const t of laskeTekijat()) r.push('  ' + t.nimi + ' ' + t.na + ' vs. ' + t.nb + ': ' + ['uni', 'hrv', 'syke'].map(m => { const e = t.mitat[m]; return m + ' ' + (!e || !e.valmis ? '–' : (e.selva ? '●' : '') + MITTA[m](e)); }).join(', '));
@@ -762,16 +1020,17 @@
     try { await navigator.clipboard.writeText(t); $('kopioTila').textContent = 'Kopioitu.'; $('kopioTeksti').hidden = true; }
     catch (e) { const a = $('kopioTeksti'); a.value = t; a.hidden = false; a.focus(); a.select(); $('kopioTila').textContent = 'Kopioi teksti laatikosta.'; }
   });
-  $('vie').addEventListener('click', () => { $('varmuus').value = JSON.stringify({ unitutka: 1, m: omatM, asetukset: omatA }); $('varmuus').select(); $('varmuusTila').textContent = Object.keys(omatM).length + ' merkintää. Kopioi teksti talteen.'; });
+  $('vie').addEventListener('click', () => { $('varmuus').value = JSON.stringify({ unitutka: 1, m: omatM, asetukset: omatA, treeni: omaT }); $('varmuus').select(); $('varmuusTila').textContent = Object.keys(omatM).length + ' merkintää. Kopioi teksti talteen.'; });
   $('tuo').addEventListener('click', () => {
-    let u, as = null; try { const d = JSON.parse($('varmuus').value); if (!d || d.unitutka !== 1 || !d.m || typeof d.m !== 'object') throw 0; u = siistiKaikki(d.m); if (d.asetukset) as = siistiA(d.asetukset); } catch (e) { $('varmuusTila').textContent = 'Teksti ei ole Unitutkan varmuuskopio. Mitään ei muutettu.'; return; }
+    let u, as = null, tr = null; try { const d = JSON.parse($('varmuus').value); if (!d || d.unitutka !== 1 || !d.m || typeof d.m !== 'object') throw 0; u = siistiKaikki(d.m); if (d.asetukset) as = siistiA(d.asetukset); if (d.treeni) tr = siistiT(d.treeni); } catch (e) { $('varmuusTila').textContent = 'Teksti ei ole Unitutkan varmuuskopio. Mitään ei muutettu.'; return; }
     const uudet = Object.keys(u).filter(k => !omatM[k]).length; omatM = { ...u, ...omatM };
     if (as && !Object.keys(omatA.V.ankkurit).length && Object.keys(as.V.ankkurit).length) { omatA = { V: as.V, heratys: omatA.heratys || as.heratys }; kirjoitaA(); $('heratys').value = omatA.heratys || ''; piirraLaskuri(); }
-    $('varmuusTila').textContent = kirjoitaM(omatM) ? 'Palautettu ' + uudet + ' puuttuvaa merkintää. Nykyisiä ei korvattu.' : 'Selain esti tallennuksen.'; avaaPv(valittuPv); piirraVuorot(); piirraTekijat();
+    if (tr) { omaT = { aer: omaT.aer || tr.aer, ana: omaT.ana || tr.ana, kehittava: omaT.kehittava, kuorma: { ...tr.kuorma, ...omaT.kuorma }, raskaat: { ...tr.raskaat, ...omaT.raskaat }, tehdyt: { ...tr.tehdyt, ...omaT.tehdyt } }; kirjoitaT(); kynnysKentat(); }
+    $('varmuusTila').textContent = kirjoitaM(omatM) ? 'Palautettu ' + uudet + ' puuttuvaa merkintää. Nykyisiä ei korvattu.' : 'Selain esti tallennuksen.'; avaaPv(valittuPv); piirraTreeni(); piirraVuorot(); piirraTekijat();
   });
 
   // ---------- haku ----------
-  function piirraKaikki() { y = U.yot(data().hv).filter(r => r.pvm <= tanaan()); piirraViikko(); piirraKuva(); piirraYot(); piirraVuorot(); piirraTekijat(); piirraKk(); }
+  function piirraKaikki() { y = U.yot(data().hv).filter(r => r.pvm <= tanaan()); piirraViikko(); kynnysKentat(); piirraTreeni(); piirraKuva(); piirraYot(); piirraVuorot(); piirraTekijat(); piirraKk(); }
   function valimuistista() {
     const vm = K && K.valimuisti(); if (!vm) return null;
     const a = vm.akt.map(x => String(x.start_date_local || '').slice(0, 10)).filter(Boolean).sort();
