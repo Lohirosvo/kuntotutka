@@ -10,13 +10,14 @@
 <link rel="icon" type="image/png" sizes="48x48" href="unitutka-48.png">
 <link rel="apple-touch-icon" href="unitutka-maskable-192.png">
 <!--
-  Unitutka v004 (25.12.2026) – uni ja päivän harjoitus Kuntotutkan datalla.
+  Unitutka v005 (25.12.2026) – uni ja päivän harjoitus Kuntotutkan datalla.
   Paikka: kuntotutka-varaston juuri, samassa kansiossa kuin garmin-v1.js. Osoite: lohirosvo.github.io/kuntotutka/unitutka.html
   Käyttää Kuntotutkan moduulia (avain, haku, välimuisti) sellaisenaan eikä muuta sitä.
   Aamumerkinnät ja vuororytmi: vain tämän puhelimen selaimessa (localStorage 'unitutka_merkinnat', 'unitutka_asetukset', 'unitutka_treeni').
   v002: vuorot, kellonajat, hidas muutos (28 vs. 90 yötä), datan vaihtumispäivä, esimerkkiä ei voi kopioida.
   v003: päivän harjoitusohje unesta, vuorosta, viikon työkuormasta ja tehdyistä harjoituksista. Omat kynnyssykkeet ovat vain puhelimessa.
   v004: intervals.icun historiatuonti antaa liian pitkän unen ja liian korkean leposykkeen. Vanhaa ja uutta dataa ei verrata niissä keskenään.
+  v005: alle 2 tunnin yö on harjoitusohjeessa lepopäivä, ei puuttuva mittaus.
 -->
 <style>
   :root {
@@ -267,7 +268,7 @@
         <li><span class="laji">Lähde:</span> harjoitus lopetetaan vähintään 4 h ennen nukahtamista. Silloin se ei näkynyt unessa (<a href="https://doaj.org/article/1dc9d3e0ebdf4b1d95d11eb0012ccbf7">14 689 ihmistä, Nature Communications 2025</a>).</li>
         <li><span class="laji">Lähde:</span> HRV:n mukaan ohjattu harjoittelu on tutkimuksissa ollut vähintään yhtä hyvä kuin kiinteä ohjelma, mutta hyöty on pieni ja epävarma (<a href="https://www.ncbi.nlm.nih.gov/pmc/articles/PMC8507742/">katsaus 2021</a>).</li>
         <li><span class="laji">Laskettu:</span> PK on aerobinen kynnys ja 15 lyöntiä sen alle. VK-vedot ovat kynnysten välissä 30–80 %:n kohdalla. Rajat ovat pyörälle, ja jalan lisätään 5 lyöntiä.</li>
-        <li><span class="laji">Arvaus:</span> alle 6 h unta, viime yön leposyke 5 yli normaalin, 3 annosta alkoholia tai raskas työpäivä keventää päivän. Alle 5 h unta tai flunssa on lepopäivä. Jos viikon HRV laskee tai leposyke nousee, VK jää pois.</li>
+        <li><span class="laji">Arvaus:</span> alle 6 h unta, viime yön leposyke 5 yli normaalin, 3 annosta alkoholia tai raskas työpäivä keventää päivän. Alle 5 h unta tai flunssa on lepopäivä, samoin alle 2 tunnin mittaus, ellei aamumerkintä kerro muuta. Jos viikon HRV laskee tai leposyke nousee, VK jää pois.</li>
         <li><span class="laji">Arvaus:</span> viikon tavoitteet. Raskas: vain painot. Tavallinen: painot ja kaksi lenkkiä. Kevyt: kolmas lenkki, kun pohjaa on. Iltavuoroviikko oletetaan raskaaksi, kunnes muutat sen.</li>
         <li>Sovellus ei näe työpäivän sykettä. Siksi työkuorma merkitään itse.</li>
         <li>Univaiheita ei näytetä, koska ranteesta mitattuina ne ovat epätarkkoja.</li>
@@ -279,7 +280,7 @@
       <div class="rivi" style="margin-top:8px"><button id="vie" type="button">Vie merkinnät tekstiksi</button><button id="tuo" type="button">Palauta tekstistä</button></div>
       <p id="varmuusTila" class="pieni" role="status"></p>
     </details>
-    <p class="pieni">Unitutka v004 · vertailu omiin lukuihin, ei terveysarvio</p>
+    <p class="pieni">Unitutka v005 · vertailu omiin lukuihin, ei terveysarvio</p>
   </section>
 </main>
 
@@ -586,7 +587,9 @@
     const m = M && M[pvm], yo = y.find(r => r.pvm === pvm), v = viikko(y, pvm), vm = v.tila === 'ok' ? v.mittarit : null;
     if (m && m.sairas) alas(0, 'sairas');
     else { const p = [siirra(pvm, -1), siirra(pvm, -2)].find(q => M && M[q] && M[q].sairas); if (p) alas(1, 'toipuu', p); }
-    if (!yo || !luku(yo.uni)) syyt.push({ k: 'uniPuuttuu', paha: false });
+    const sg = m ? sangyssa(pvm, m.valot, m.heras) : null;
+    if (yo && yo.vajaa && !(sg >= H.uniKevyt)) alas(0, 'vajaa');                       // oikeasti valvottu yö tai kello pois ranteesta
+    else if (!yo || !luku(yo.uni)) syyt.push({ k: 'uniPuuttuu', v: !!(yo && yo.vajaa), paha: false });
     else if (yo.uni < H.uniLepo) alas(0, 'uni', yo.uni); else if (yo.uni < H.uniKevyt) alas(1, 'uni', yo.uni); else ok('uni', yo.uni);
     if (yo && luku(yo.syke) && vm && vm.syke.pohja !== null && yo.syke - vm.syke.pohja >= H.sykeYli) alas(1, 'leposyke', yo.syke - vm.syke.pohja);
     const hrv = !!vm && vm.hrv.tila === 'huomio', syke = !!vm && vm.syke.tila === 'huomio';
@@ -943,7 +946,8 @@
     return 'Aika: ' + (o.tyo === 'aamu' ? 'pian vuoron jälkeen, ' : '') + (raja && o.tyo === 'aamu' ? 'valmis klo ' + raja + ' mennessä.' : 'valmis vähintään ' + U.H.lepoH + ' h ennen nukkumaanmenoa.');
   }
   function syyTeksti(s) {
-    return { sairas: () => 'Merkitsit tälle aamulle flunssan tai kivun.', toipuu: () => 'Merkitsit ' + pv(s.v) + ' flunssan tai kivun.', uni: () => 'Viime yö ' + hm(s.v) + (s.paha ? ', alle ' + (s.v < U.H.uniLepo ? U.H.uniLepo : U.H.uniKevyt) + ' h.' : '.'), uniPuuttuu: () => 'Viime yön unta ei ole vielä haettu. Jos nukuit alle 6 h, tee vain kevyttä.',
+    return { sairas: () => 'Merkitsit tälle aamulle flunssan tai kivun.', toipuu: () => 'Merkitsit ' + pv(s.v) + ' flunssan tai kivun.', uni: () => 'Viime yö ' + hm(s.v) + (s.paha ? ', alle ' + (s.v < U.H.uniLepo ? U.H.uniLepo : U.H.uniKevyt) + ' h.' : '.'), uniPuuttuu: () => (s.v ? 'Kello ei mitannut viime yötä kunnolla.' : 'Viime yön unta ei ole vielä haettu.') + ' Jos nukuit alle 6 h, tee vain kevyttä.',
+      vajaa: () => 'Kello mittasi viime yönä alle 2 h unta. Jos nukuit enemmän, merkitse kellonajat aamumerkintään.',
       leposyke: () => 'Leposyke viime yönä ' + etu(s.v) + ' normaalista.', molemmat: () => 'Viikon HRV on laskenut ja leposyke noussut.', hrv: () => (s.paha ? 'Viikon HRV on laskenut: ei VK-harjoitusta.' : 'Viikon HRV omalla tasolla.'), syke: () => 'Viikon leposyke on noussut: ei VK-harjoitusta.',
       alko: () => 'Alkoholia eilen illalla ' + s.v + ' annosta.', tunne: () => 'Uni tuntui huonolta (1/5).', raskas: () => 'Merkitsit työpäivän tavallista raskaammaksi.' }[s.k]();
   }
