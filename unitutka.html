@@ -7,10 +7,11 @@
 <meta name="robots" content="noindex">
 <title>Unitutka</title>
 <!--
-  Unitutka v001 (25.12.2026) – uniosa Kuntotutkaan.
+  Unitutka v002 (25.12.2026) – uniosa Kuntotutkaan.
   Paikka: kuntotutka-varaston juuri, samassa kansiossa kuin garmin-v1.js. Osoite: lohirosvo.github.io/kuntotutka/unitutka.html
   Käyttää Kuntotutkan moduulia (avain, haku, välimuisti) sellaisenaan eikä muuta sitä.
-  Aamumerkinnät: vain tämän puhelimen selaimessa (localStorage 'unitutka_merkinnat').
+  Aamumerkinnät ja vuororytmi: vain tämän puhelimen selaimessa (localStorage 'unitutka_merkinnat', 'unitutka_asetukset').
+  v002: vuorot, kellonajat, hidas muutos (28 vs. 90 yötä), datan vaihtumispäivä, esimerkkiä ei voi kopioida.
 -->
 <style>
   :root {
@@ -77,7 +78,16 @@
   td small { display: block; color: var(--hiljainen); font-size: 13px; }
   td.epaselva { color: var(--hiljainen); }
   td.selva { font-weight: 700; }
+  @media (max-width: 379px) { th, td { padding: 8px 2px; font-size: 14px; } th { font-size: 13px; } }
   @media (max-width: 350px) { th, td { padding: 8px 2px; font-size: 13px; } th { font-size: 12px; } }
+  input[type=time] { font: inherit; color: var(--teksti); background: var(--syote); border: 1px solid var(--raja); border-radius: 8px; padding: 10px; min-height: 46px; width: 100%; color-scheme: dark; }
+  input:focus-visible { outline: 3px solid var(--info); outline-offset: 2px; }
+  .ajat { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }
+  .ajat label { font-size: 15px; color: var(--hiljainen); } .ajat input { margin-top: 4px; }
+  .laskuri { display: grid; grid-template-columns: auto minmax(0, 175px); gap: 8px 12px; align-items: center; margin-top: 14px; padding-top: 12px; border-top: 1px solid var(--raja); }
+  .laskuri div { grid-column: 1 / -1; }
+  .viikko { display: flex; justify-content: space-between; align-items: center; gap: 10px; padding: 6px 0; border-bottom: 1px solid var(--raja); }
+  .hidas { border-top: 1px solid var(--raja); padding-top: 10px; margin-top: 2px; }
   details { margin-top: 10px; }
   summary { cursor: pointer; color: var(--info); padding: 8px 0; min-height: 40px; }
   details ul { margin: 4px 0 8px; padding-left: 20px; }
@@ -124,6 +134,18 @@
       <div class="pieni" style="display:flex;justify-content:space-between"><span>1 = huono</span><span>5 = hyvä</span></div>
     </fieldset>
     <fieldset>
+      <legend>Kellonajat</legend>
+      <div class="ajat">
+        <label>Valot pois<input type="time" id="valot"></label>
+        <label>Heräsin<input type="time" id="heras"></label>
+      </div>
+    </fieldset>
+    <fieldset>
+      <legend>Millainen yö oli?</legend>
+      <div class="valinnat" id="yolaji"></div>
+      <div class="pieni" id="yolajiTeksti"></div>
+    </fieldset>
+    <fieldset>
       <legend>Alkoholia edellisenä iltana, annosta</legend>
       <div class="askel">
         <button type="button" id="alkoV" aria-label="Vähennä annos">−</button>
@@ -140,6 +162,19 @@
       <button id="poista" type="button" hidden>Poista merkintä</button>
     </div>
     <p id="merkintaTila" class="pieni" role="status"></p>
+  </section>
+
+  <section class="kortti" aria-labelledby="o-vuorot">
+    <h2 id="o-vuorot">Vuorot</h2>
+    <div id="vuorot"></div>
+    <details id="viikotOsa" hidden><summary>Korjaa viikkoja</summary>
+      <p class="pieni">Kun korjaat viikon, sitä vanhemmat viikot vaihtuvat samassa rytmissä. Merkitse lomaviikko vapaaksi. Yksittäisen arkipyhän voit korjata aamumerkinnässä.</p>
+      <div id="viikot"></div>
+    </details>
+    <div class="laskuri">
+      <label for="heratys">Herätys klo</label><input type="time" id="heratys">
+      <div id="valotPois" role="status"></div>
+    </div>
   </section>
 
   <section class="kortti" aria-labelledby="o-kuva">
@@ -163,7 +198,7 @@
 
   <section class="kortti" aria-labelledby="o-kopio">
     <h2 id="o-kopio">Yhteenveto Claudelle</h2>
-    <p class="pieni">Sisältää unen, HRV:n ja leposykkeen keskiarvoja sekä aamumerkintöjen vaikutukset, myös alkoholin. Liitä se vain, jos haluat jakaa ne.</p>
+    <p class="pieni">Sisältää unen, HRV:n ja leposykkeen keskiarvoja sekä vuorojen ja aamumerkintöjen vaikutukset, myös alkoholin. Liitä se vain, jos haluat jakaa ne.</p>
     <button id="kopioi" type="button">Kopioi yhteenveto</button>
     <span id="kopioTila" class="pieni" role="status"></span>
     <textarea id="kopioTeksti" readonly hidden aria-label="Yhteenveto"></textarea>
@@ -177,6 +212,10 @@
         <li><span class="laji">Lähde:</span> viikon keskiuni alle 7 h on vähän. Suositus on 7–9 h, 18–64-vuotiaille (<a href="https://assets.firstbeat.com/firstbeat/uploads/2019/11/A-Sleep-Analysis-Method-Based-on-Heart-Rate-Variability-071119.pdf">Firstbeatin unimenetelmä 2019</a>).</li>
         <li><span class="laji">Lähde:</span> yhden yön HRV ei riitä. Garmin Fenix 6 erosi EKG-vyöstä keskimäärin 10,5 % (<a href="https://pmc.ncbi.nlm.nih.gov/articles/PMC12367097/">Physiological Reports 2025</a>). Epix Gen 2 ei ollut mukana testissä.</li>
         <li><span class="laji">Lähde:</span> alkoholi heikensi palautumista jo pienillä annoksilla (<a href="https://pmc.ncbi.nlm.nih.gov/articles/PMC5878366">4 098 suomalaista, 2018</a>). Siksi se on aamumerkinnässä.</li>
+        <li><span class="laji">Lähde:</span> ennen aikaista aamuvuoroa mennään nukkumaan hieman aiemmin. Iltavuorossa valvotaan hieman pidempään ja nukutaan aamulla vastaavasti pidempään (<a href="https://www.ttl.fi/sites/default/files/2026-03/vuorotyontekijoiden-unettomuuden-hoito-tyoterveyshuollossa-perjantai-meeting.pdf">Työterveyslaitos 2026</a>).</li>
+        <li><span class="laji">Lähde:</span> kahvia vältetään viisi tuntia ennen nukkumaanmenoa (<a href="https://core.ac.uk/download/132217829.pdf">Työterveyslaitoksen vuorotyöopas</a>).</li>
+        <li><span class="laji">Laskettu:</span> hidas muutos vertaa 28 yötä edeltäviin 90 yöhön. 28 yössä on kaksi vuorokiertoa, joten vuorot eivät vääristä sitä.</li>
+        <li><span class="laji">Arvaus:</span> valot pois -aika on herätys miinus 7 h unta ja 15 min nukahtamiseen. Garminin data vaihtui 28.11.2026, joten sen yli tehty HRV- ja sykevertailu voi olla vino.</li>
         <li><span class="laji">Laskettu:</span> HRV:n ja leposykkeen viikkoraja määräytyy omasta yövaihtelustasi. Raja on mitoitettu simuloimalla niin, että turhia hälytyksiä tulee vähän.</li>
         <li><span class="laji">Laskettu:</span> vaikuttava tekijä merkitään selväksi, kun ero ylittää 99,8 %:n virhevälin ja molemmissa ryhmissä on vähintään 8 yötä.</li>
         <li><span class="laji">Arvaus:</span> alle 2 tunnin uni tulkitaan vajaaksi mittaukseksi ja jätetään pois. Kuukausi näytetään, kun siinä on vähintään 7 yötä. Liikuntapäivä on vähintään 20 minuutin aktiviteetti. Iltaliikunta päättyy klo 19 jälkeen.</li>
@@ -189,7 +228,7 @@
       <div class="rivi" style="margin-top:8px"><button id="vie" type="button">Vie merkinnät tekstiksi</button><button id="tuo" type="button">Palauta tekstistä</button></div>
       <p id="varmuusTila" class="pieni" role="status"></p>
     </details>
-    <p class="pieni">Unitutka v001 · vertailu omiin lukuihin, ei terveysarvio</p>
+    <p class="pieni">Unitutka v002 · vertailu omiin lukuihin, ei terveysarvio</p>
   </section>
 </main>
 
@@ -207,7 +246,10 @@
     sykeMin: 2,         // ja vähintään 2 lyöntiä
     ryhmaMin: 8,        // öitä kummassakin ryhmässä
     aktMin: 20, iltaKlo: 19,
-    tuorePv: 3
+    tuorePv: 3,
+    hidasPv: 28, hidasPohja: 90, hidasMin: 20, hidasPohjaMin: 50, hidasKerroin: 2.8,
+    katkos: '2026-11-28',   // Garmin alkoi siirtyä suoraan intervals.icuun; sitä vanhempi on tuotua historiaa
+    tavoiteH: 7, nukahtaminenMin: 15
   };
   const p2 = n => String(n).padStart(2, '0');
   const luku = v => typeof v === 'number' && isFinite(v);
@@ -261,6 +303,79 @@
     return tulos;
   }
 
+  // Hidas muutos: 28 yötä (kaksi vuorokiertoa) vs. sitä edeltävät 90 yötä.
+  function hidas(y, pvm) {
+    const alku = siirra(pvm, -(R.hidasPv - 1)), pLoppu = siirra(alku, -1), pAlku = siirra(pLoppu, -(R.hidasPohja - 1)), o = {};
+    for (const k of ['uni', 'hrv', 'syke']) {
+      const a = arvot(y, k, alku, pvm), b = arvot(y, k, pAlku, pLoppu), r = { n: a.length, nb: b.length, valmis: a.length >= R.hidasMin && b.length >= R.hidasPohjaMin };
+      if (r.valmis) {
+        r.ka = ka(a); r.pohja = ka(b); r.ero = r.ka - r.pohja;
+        const kv = R.hidasKerroin * hajonta(b) * Math.sqrt(1 / a.length + 1 / b.length);
+        r.raja = k === 'hrv' ? Math.max(kv, 0.04 * r.pohja) : k === 'syke' ? Math.max(kv, 1.5) : kv;
+        r.selva = Math.abs(r.ero) >= r.raja; r.huono = r.selva && (k === 'syke' ? r.ero > 0 : r.ero < 0);
+        r.katkos = k !== 'uni' && R.katkos > pAlku && R.katkos <= pvm;
+      }
+      o[k] = r;
+    }
+    return o;
+  }
+  // Muuttuiko taso datan vaihtuessa? 14 yötä ennen ja jälkeen.
+  function katkosVertailu(y) {
+    const o = {};
+    for (const k of ['uni', 'hrv', 'syke']) { const a = arvot(y, k, siirra(R.katkos, -14), siirra(R.katkos, -1)), b = arvot(y, k, R.katkos, siirra(R.katkos, 13)); o[k] = { na: a.length, nb: b.length, ennen: ka(a), jalkeen: ka(b) }; }
+    return o;
+  }
+
+  // ---- Vuorot. V = { ankkurit: { maanantai: 'aamu' | 'ilta' }, vapaat: { maanantai: true } }, joka toinen viikko.
+  function maanantai(s) { return siirra(s, -((vkpv(s) + 6) % 7)); }
+  const toinen = x => (x === 'aamu' ? 'ilta' : 'aamu');
+  function rytmi(ma, V) {
+    const a = Object.keys(V && V.ankkurit || {}).sort(); if (!a.length) return null;
+    const x = a.find(k => k >= ma) || a[a.length - 1], ero = Math.round((utc(x) - utc(ma)) / 6048e5);
+    return Math.abs(ero) % 2 ? toinen(V.ankkurit[x]) : V.ankkurit[x];
+  }
+  function viikkovuoro(ma, V) { return V && V.vapaat && V.vapaat[ma] ? 'vapaa' : rytmi(ma, V); }
+  function asetaViikko(V, ma, arvo) {
+    const u = { ankkurit: { ...(V && V.ankkurit) }, vapaat: { ...(V && V.vapaat) } };
+    if (arvo === 'vapaa') { u.vapaat[ma] = true; return u; }
+    delete u.vapaat[ma];
+    if (rytmi(ma, u) === arvo) return u;
+    const a = Object.keys(u.ankkurit).sort(), ed = siirra(ma, -7);
+    if (a.length && ma > a[a.length - 1] && ed > a[a.length - 1]) u.ankkurit[ed] = rytmi(ed, u);   // vanhat viikot eivät saa kääntyä
+    u.ankkurit[ma] = arvo; return u;
+  }
+  // Yön laji heräämispäivän mukaan: aamuvuoroon herääminen, iltavuoron jälkeinen yö tai vapaa.
+  function yovuoro(pvm, V, M) {
+    const m = M && M[pvm]; if (m && m.vuoro) return m.vuoro;
+    if (!V || !Object.keys(V.ankkurit || {}).length) return null;
+    const arki = s => vkpv(s) >= 1 && vkpv(s) <= 5, ed = siirra(pvm, -1);
+    if (arki(pvm) && viikkovuoro(maanantai(pvm), V) === 'aamu') return 'aamu';
+    if (arki(ed) && viikkovuoro(maanantai(ed), V) === 'ilta') return 'ilta';
+    return 'vapaa';
+  }
+  const kloMin = s => { const m = /^([01]\d|2[0-3]):([0-5]\d)$/.exec(String(s || '')); return m ? +m[1] * 60 + +m[2] : null; };
+  const minKlo = n => { n = ((Math.round(n) % 1440) + 1440) % 1440; return p2(Math.floor(n / 60)) + ':' + p2(n % 60); };
+  // Aika valojen sammuttamisesta heräämiseen paikallista aikaa käyttäen, joten kesäajan vaihto menee oikein.
+  function sangyssa(pvm, valot, heras) {
+    const a = kloMin(valot), b = kloMin(heras); if (a === null || b === null) return null;
+    const hetki = (s, n) => new Date(+s.slice(0, 4), +s.slice(5, 7) - 1, +s.slice(8, 10), Math.floor(n / 60), n % 60).getTime();
+    const h = (hetki(pvm, b) - hetki(a >= 720 ? siirra(pvm, -1) : pvm, a)) / 36e5;
+    return h > 0 && h <= 16 ? h : null;
+  }
+  function valotPois(heratys) { const h = kloMin(heratys); return h === null ? null : minKlo(h - R.tavoiteH * 60 - R.nukahtaminenMin); }
+  function mediaani(a) { if (!a.length) return null; const s = [...a].sort((x, y) => x - y), i = s.length >> 1; return s.length % 2 ? s[i] : (s[i - 1] + s[i]) / 2; }
+  function vuorotaulu(y, V, M) {
+    const vapaat = y.filter(r => yovuoro(r.pvm, V, M) === 'vapaa');
+    return ['aamu', 'ilta', 'vapaa'].map(laji => {
+      const l = y.filter(r => yovuoro(r.pvm, V, M) === laji), u = l.map(r => r.uni).filter(luku), o = { laji, yot: u.length, uni: ka(u), alle: u.length ? u.filter(h => h < R.uniH).length / u.length : null };
+      for (const k of ['hrv', 'syke']) o[k] = ka(l.map(r => r[k]).filter(luku));
+      if (laji !== 'vapaa') { o.vrt = {}; for (const k of ['uni', 'hrv', 'syke']) o.vrt[k] = vertaa(l.map(r => r[k]).filter(luku), vapaat.map(r => r[k]).filter(luku)); }
+      const kl = l.map(r => M && M[r.pvm] && kloMin(M[r.pvm].valot)).filter(luku).map(n => (n < 720 ? n + 1440 : n)), s = l.map(r => M && M[r.pvm] && sangyssa(r.pvm, M[r.pvm].valot, M[r.pvm].heras)).filter(luku);
+      o.valotN = kl.length; o.valot = kl.length ? minKlo(mediaani(kl)) : null; o.sangyssaN = s.length; o.sangyssa = mediaani(s);
+      return o;
+    });
+  }
+
   // t-jakauman 99,8 %:n kaksisuuntainen raja (Cornish–Fisher). Tiukka, koska vertailuja on yli 20 kerralla.
   function tRaja(df) { const z = 3.0902; return z + (z ** 3 + z) / (4 * df) + (5 * z ** 5 + 16 * z ** 3 + 3 * z) / (96 * df * df); }
   function vertaa(a, b) {   // a = tekijä mukana, b = ei
@@ -289,15 +404,17 @@
     return { paiva, ilta };
   }
   // Jokainen tekijä: funktio yöstä -> true / false / null (ei tietoa)
-  function tekijat(y, akt, aktAlku, merkinnat) {
+  function tekijat(y, akt, aktAlku, merkinnat, V) {
     const A = aktiviteettiPaivat(akt), M = merkinnat || {};
     const aktTieto = r => { const e = siirra(r.pvm, -1); return aktAlku && e >= aktAlku ? e : null; };
     const merk = f => r => (M[r.pvm] ? !!f(M[r.pvm]) : null);
+    const vuoro = laji => r => { const x = yovuoro(r.pvm, V, M); return x === laji ? true : x === 'vapaa' ? false : null; };
     const lista = [
+      ...(V && Object.keys(V.ankkurit || {}).length ? [{ nimi: 'Aamuvuoroon herätys', vrt: 'vapaa yö', ehto: vuoro('aamu') }, { nimi: 'Iltavuoron jälkeen', vrt: 'vapaa yö', ehto: vuoro('ilta') }] : []),
       { nimi: 'Alkoholia illalla', vrt: 'ei alkoholia', ehto: merk(m => m.alko > 0) },
       { nimi: 'Liikuntapäivä', vrt: 'ei liikuntaa', ehto: r => { const e = aktTieto(r); return e ? A.paiva.has(e) : null; } },
       { nimi: 'Liikuntaa klo 19 jälkeen', vrt: 'ei iltaliikuntaa', ehto: r => { const e = aktTieto(r); return e ? A.ilta.has(e) : null; } },
-      { nimi: 'Kahvia klo 15 jälkeen', vrt: 'ei kahvia', ehto: merk(m => m.kahvi) },
+      { nimi: 'Kahvia alle 5 h ennen unta', vrt: 'ei kahvia', ehto: merk(m => m.kahvi) },
       { nimi: 'Sauna illalla', vrt: 'ei saunaa', ehto: merk(m => m.sauna) },
       { nimi: 'Flunssa tai kipu', vrt: 'terve', ehto: merk(m => m.sairas) },
       { nimi: 'Valvoin yöllä pitkään', vrt: 'en valvonut', ehto: merk(m => m.valvoin) },
@@ -343,19 +460,19 @@
     let s = 20261225;
     const rnd = () => { s |= 0; s = s + 0x6D2B79F5 | 0; let t = Math.imul(s ^ s >>> 15, 1 | s); t = t + Math.imul(t ^ t >>> 7, 61 | t) ^ t; return ((t ^ t >>> 14) >>> 0) / 4294967296; };
     const g = () => Math.sqrt(-2 * Math.log(1 - rnd())) * Math.cos(2 * Math.PI * rnd());
-    const hv = [], akt = [], M = {};
+    const hv = [], akt = [], M = {}, V = { ankkurit: { [maanantai(tanaan)]: 'ilta' }, vapaat: {} };
     for (let i = paivia - 1; i >= 0; i--) {
       const id = siirra(tanaan, -i), vk = vkpv(id), vl = vk === 0 || vk === 6, viime = i < 7;
       const alko = vl && rnd() < 0.55 ? 1 + Math.floor(rnd() * 4) : 0, liik = rnd() < 0.4, ilta = liik && rnd() < 0.4, sauna = vk === 0 || vk === 4;
-      const uni = Math.max(3.5, 7 + (vl ? 0.7 : 0) - (viime ? 0.7 : 0) + 0.75 * g());
+      const yv = yovuoro(id, V), uni = Math.max(3.5, 7 + (yv === 'aamu' ? -0.8 : yv === 'vapaa' ? 0.5 : 0) - (viime ? 0.7 : 0) + 0.75 * g());
       const hrv = 42 - 3 * Math.min(alko, 3) - (viime ? 6 : 0) - (liik ? 1 : 0) + 4 * g(), syke = 54 + 1.6 * Math.min(alko, 3) + (viime ? 2 : 0) + 1.6 * g();
       hv.push(rnd() < 0.05 ? { id } : { id, sleepSecs: Math.round(uni * 3600), hrv: Math.round(hrv), restingHR: Math.round(syke), sleepScore: Math.round(Math.min(98, Math.max(25, 74 + 9 * (uni - 7) + 0.8 * (hrv - 42) + 4 * g()))) });
       if (liik) akt.push({ start_date_local: siirra(id, -1) + (ilta ? 'T18:40:00' : 'T12:10:00'), moving_time: 2700, elapsed_time: 3000 });
-      if (i < 70 && rnd() < 0.9) M[id] = { tunne: Math.max(1, Math.min(5, Math.round(3 + 0.8 * (uni - 7) + 0.9 * g()))), alko, kahvi: rnd() < 0.35, sauna, sairas: rnd() < 0.04, valvoin: uni < 5.8 };
+      if (i < 70 && rnd() < 0.9) M[id] = { tunne: Math.max(1, Math.min(5, Math.round(3 + 0.8 * (uni - 7) + 0.9 * g()))), alko, kahvi: rnd() < 0.35, sauna, sairas: rnd() < 0.04, valvoin: uni < 5.3, valot: yv === 'aamu' ? '21:30' : yv === 'ilta' ? '00:15' : '23:15', heras: yv === 'aamu' ? '05:00' : '08:00', vuoro: null };
     }
-    return { hv, akt, M, aktAlku: siirra(tanaan, -paivia) };
+    return { hv, akt, M, V, aktAlku: siirra(tanaan, -paivia) };
   }
-  global.Uni = { R, yot, viikko, liukuva, tekijat, vertaa, tunneYhteys, kuukaudet, esimerkki, siirra, vkpv, ka, hajonta, luku, arvot, korrelaatio, tRaja };
+  global.Uni = { R, yot, viikko, liukuva, tekijat, vertaa, tunneYhteys, kuukaudet, esimerkki, siirra, vkpv, ka, hajonta, luku, arvot, korrelaatio, tRaja, hidas, katkosVertailu, maanantai, viikkovuoro, asetaViikko, yovuoro, kloMin, sangyssa, valotPois, vuorotaulu };
 })(typeof window !== 'undefined' ? window : globalThis);
 </script>
 
@@ -366,7 +483,8 @@
   'use strict';
   const U = window.Uni, K = window.Kuntotutka || null, R = U.R;
   const $ = id => document.getElementById(id);
-  const LS = 'unitutka_merkinnat';
+  const LS = 'unitutka_merkinnat', LSA = 'unitutka_asetukset';
+  const LAJIT = { aamu: 'Aamuvuoroon', ilta: 'Iltavuorosta', vapaa: 'Vapaa' }, VIIKOT = { aamu: 'Aamuvuoro', ilta: 'Iltavuoro', vapaa: 'Vapaa' };
   const VK = ['su', 'ma', 'ti', 'ke', 'to', 'pe', 'la'];
   const KK = ['tammi', 'helmi', 'maalis', 'huhti', 'touko', 'kesä', 'heinä', 'elo', 'syys', 'loka', 'marras', 'joulu'];
   const p2 = n => String(n).padStart(2, '0');
@@ -375,6 +493,7 @@
   const des = (v, n) => (v < 0 ? '−' : '') + Math.abs(v).toFixed(n || 0).replace('.', ',');
   const etu = (v, n) => { const t = des(Math.abs(v), n); return /^0(,0+)?$/.test(t) ? '±0' : (v < 0 ? '−' : '+') + t; };
   const hm = h => { const m = Math.round(h * 60); return Math.floor(m / 60) + ' h ' + p2(m % 60) + ' min'; };
+  const hmL = h => hm(h).replace(' min', '');
   function el(t, luokka, teksti) { const e = document.createElement(t); if (luokka) e.className = luokka; if (teksti !== undefined) e.textContent = teksti; return e; }
 
   let oma = { hv: [], akt: [], aktAlku: null }, esim = null, y = [], kuva = 'uni', valittuPv = tanaan(), luonnos = null;
@@ -383,15 +502,26 @@
   function siisti(m) {
     if (!m || typeof m !== 'object') return null;
     const t = Number(m.tunne), a = Number(m.alko);
-    return { tunne: t >= 1 && t <= 5 ? Math.round(t) : null, alko: a > 0 && a <= 30 ? Math.round(a) : 0, kahvi: !!m.kahvi, sauna: !!m.sauna, sairas: !!m.sairas, valvoin: !!m.valvoin };
+    return { tunne: t >= 1 && t <= 5 ? Math.round(t) : null, alko: a > 0 && a <= 30 ? Math.round(a) : 0, kahvi: !!m.kahvi, sauna: !!m.sauna, sairas: !!m.sairas, valvoin: !!m.valvoin,
+      valot: U.kloMin(m.valot) !== null ? m.valot : null, heras: U.kloMin(m.heras) !== null ? m.heras : null, vuoro: LAJIT[m.vuoro] ? m.vuoro : null };
   }
   function siistiKaikki(o) { const u = {}; for (const [k, v] of Object.entries(o || {})) if (/^\d{4}-\d{2}-\d{2}$/.test(k)) { const s = siisti(v); if (s) u[k] = s; } return u; }
   function lueM() { try { const d = JSON.parse(localStorage.getItem(LS) || '{}'); return siistiKaikki(d.m); } catch (e) { return {}; } }
   function kirjoitaM(m) { try { localStorage.setItem(LS, JSON.stringify({ versio: 1, m })); return true; } catch (e) { return false; } }
   let omatM = lueM();
+  function siistiA(d) {
+    const u = { V: { ankkurit: {}, vapaat: {} }, heratys: d && U.kloMin(d.heratys) !== null ? d.heratys : null }, ma = k => /^\d{4}-\d{2}-\d{2}$/.test(k) && U.vkpv(k) === 1, V = d && d.V || {};
+    for (const [k, x] of Object.entries(V.ankkurit || {})) if (ma(k) && (x === 'aamu' || x === 'ilta')) u.V.ankkurit[k] = x;
+    for (const [k, x] of Object.entries(V.vapaat || {})) if (ma(k) && x) u.V.vapaat[k] = true;
+    return u;
+  }
+  function lueA() { try { return siistiA(JSON.parse(localStorage.getItem(LSA) || '{}')); } catch (e) { return siistiA(null); } }
+  function kirjoitaA() { try { localStorage.setItem(LSA, JSON.stringify({ versio: 1, ...omatA })); return true; } catch (e) { return false; } }
+  let omatA = lueA();
+  const V = () => (esim ? esim.V : omatA.V);
   const M = () => (esim ? esim.M : omatM);
 
-  const VALINNAT = [['kahvi', 'Kahvia klo 15 jälkeen'], ['sauna', 'Sauna'], ['sairas', 'Flunssa tai kipu'], ['valvoin', 'Valvoin yöllä pitkään']];
+  const VALINNAT = [['kahvi', 'Kahvia alle 5 h ennen unta'], ['sauna', 'Sauna'], ['sairas', 'Flunssa tai kipu'], ['valvoin', 'Valvoin yöllä pitkään']];
   for (let i = 1; i <= 5; i++) {
     const b = el('button', '', String(i)); b.type = 'button'; b.dataset.t = i; b.setAttribute('aria-label', 'Tunne ' + i + ' / 5');
     b.addEventListener('click', () => { luonnos.tunne = luonnos.tunne === i ? null : i; piirraMerkinta(); }); $('tunne').appendChild(b);
@@ -400,6 +530,12 @@
     const b = el('button', '', n); b.type = 'button'; b.dataset.k = k;
     b.addEventListener('click', () => { luonnos[k] = !luonnos[k]; piirraMerkinta(); }); $('valinnat').appendChild(b);
   }
+  for (const [k, n] of Object.entries(LAJIT)) {
+    const b = el('button', '', n); b.type = 'button'; b.dataset.k = k;
+    b.addEventListener('click', () => { luonnos.vuoro = luonnos.vuoro === k ? null : k; piirraMerkinta(); }); $('yolaji').appendChild(b);
+  }
+  $('valot').addEventListener('change', () => { luonnos.valot = $('valot').value || null; });
+  $('heras').addEventListener('change', () => { luonnos.heras = $('heras').value || null; });
   function avaaPv(p) { valittuPv = p; luonnos = { ...(M()[p] || siisti({})) }; $('merkintaTila').textContent = M()[p] ? 'Tälle aamulle on merkintä.' : ''; piirraMerkinta(); }
   function piirraMerkinta() {
     const t = tanaan();
@@ -407,6 +543,11 @@
     $('pvSe').disabled = valittuPv >= t;
     for (const b of $('tunne').children) b.setAttribute('aria-pressed', String(luonnos.tunne === +b.dataset.t));
     for (const b of $('valinnat').children) b.setAttribute('aria-pressed', String(!!luonnos[b.dataset.k]));
+    const muut = { ...M() }; delete muut[valittuPv];
+    const autom = U.yovuoro(valittuPv, V(), muut), laji = luonnos.vuoro || autom;
+    for (const b of $('yolaji').children) b.setAttribute('aria-pressed', String(laji === b.dataset.k));
+    $('yolajiTeksti').textContent = luonnos.vuoro ? 'Valitsit tämän itse.' : autom ? 'Tuli vuororytmistä. Korjaa, jos yö oli erilainen, esimerkiksi arkipyhän takia.' : 'Aseta vuororytmi Vuorot-kohdassa, niin tämä täyttyy itsestään.';
+    $('valot').value = luonnos.valot || ''; $('heras').value = luonnos.heras || '';
     $('alko').textContent = luonnos.alko; $('alkoV').disabled = luonnos.alko <= 0; $('alkoL').disabled = luonnos.alko >= 30;
     $('poista').hidden = !M()[valittuPv];
   }
@@ -415,12 +556,15 @@
   $('alkoV').addEventListener('click', () => { luonnos.alko = Math.max(0, luonnos.alko - 1); piirraMerkinta(); });
   $('alkoL').addEventListener('click', () => { luonnos.alko = Math.min(30, luonnos.alko + 1); piirraMerkinta(); });
   $('tallenna').addEventListener('click', () => {
+    luonnos.valot = $('valot').value || null; luonnos.heras = $('heras').value || null;
     M()[valittuPv] = { ...luonnos };
     const ok = esim ? true : kirjoitaM(omatM);
-    piirraMerkinta(); piirraTekijat();
-    $('merkintaTila').textContent = esim ? 'Esimerkki: merkintää ei tallennettu puhelimeen.' : ok ? 'Tallennettu. Merkintöjä yhteensä ' + Object.keys(omatM).length + '.' : 'Selain esti tallennuksen, merkintä häviää kun sivu suljetaan.';
+    piirraMerkinta(); piirraVuorot(); piirraTekijat();
+    const sg = U.sangyssa(valittuPv, luonnos.valot, luonnos.heras), yo = y.find(r => r.pvm === valittuPv);
+    const lisa = (sg !== null ? ' Valot pois ja heräsin: ' + hm(sg) + (yo && yo.uni !== null ? ', kello laski unta ' + hm(yo.uni) : '') + '.' : '') + (luonnos.tunne ? '' : ' Tunne jäi valitsematta.');
+    $('merkintaTila').textContent = esim ? 'Esimerkki: merkintää ei tallennettu puhelimeen.' : ok ? 'Tallennettu. Merkintöjä yhteensä ' + Object.keys(omatM).length + '.' + lisa : 'Selain esti tallennuksen, merkintä häviää kun sivu suljetaan.';
   });
-  $('poista').addEventListener('click', () => { delete M()[valittuPv]; if (!esim) kirjoitaM(omatM); avaaPv(valittuPv); piirraTekijat(); $('merkintaTila').textContent = 'Merkintä poistettu.'; });
+  $('poista').addEventListener('click', () => { delete M()[valittuPv]; if (!esim) kirjoitaM(omatM); avaaPv(valittuPv); piirraVuorot(); piirraTekijat(); $('merkintaTila').textContent = 'Merkintä poistettu.'; });
 
   // ---------- viikon tila ----------
   const MERKKI = { hyva: '✓', huomio: '!', kesken: '…' };
@@ -436,6 +580,7 @@
     if (lyhyt && muut) return 'Uni on jäänyt lyhyeksi, ja ' + muut + '.';
     if (lyhyt) return 'Uni on jäänyt lyhyeksi tällä viikolla.';
     if (muut) return muut[0].toUpperCase() + muut.slice(1) + (m.uni.tila === 'hyva' ? ', vaikka unta on riittävästi.' : '.');
+    if (m.uni.tila === 'hyva' && U.hidas(y, v.pvm).hrv.huono) return 'Unta on riittävästi, mutta HRV on laskenut hitaasti.';
     if (m.uni.tila === 'hyva') return m.hrv.tila === 'hyva' ? 'Unta on riittävästi, ja HRV on omalla tasollasi.' : 'Unta on riittävästi.';
     return 'Öitä on vielä liian vähän viikon arvioon.';
   }
@@ -448,6 +593,7 @@
       return;
     }
     if (v.tila === 'vanha') { k.appendChild(el('p', '', 'Viimeisin yö on ' + pv(v.pvm) + ' Synkronoi kello Garmin Connectiin ja paina Hae tiedot.')); return; }
+    v.hidas = U.hidas(y, v.pvm);
     const m = v.mittarit;
     k.appendChild(el('p', 'paatelma', paatelma(v)));
     const kertyy = o => (o.n < R.viikkoMin ? 'Öitä viikossa ' + o.n + ', tarvitaan ' + R.viikkoMin + '.' : 'Oma normaali kertyy: ' + o.pohjaN + '/' + R.pohjaMin + ' yötä.');
@@ -460,6 +606,14 @@
     const s = m.syke;
     k.appendChild(mittari('Leposyke, 7 yön keskiarvo', s.ka === null ? '–' : des(s.ka), s.tila, { hyva: 'Omalla tasolla', huomio: 'Noussut', kesken: 'Kesken' }[s.tila],
       s.tila === 'kesken' ? kertyy(s) : etu(s.ero, 1) + ' normaalista (' + des(s.pohja) + '). Hälytysraja +' + des(s.raja, 1) + '.'));
+    const hd = el('div', 'hidas'); hd.appendChild(el('b', '', 'Hidas muutos')); hd.appendChild(el('span', 'pieni', ' 28 yötä, edeltäviin 90 verrattuna'));
+    for (const [a, nimi, f, d] of [['uni', 'Uni', hm, x => etu(x * 60) + ' min'], ['hrv', 'HRV', x => des(x, 1) + ' ms', (x, p) => etu(x / p * 100) + ' %'], ['syke', 'Leposyke', x => des(x, 1), x => etu(x, 1)]]) {
+      const x = v.hidas[a], r = el('p', '');
+      if (!x.valmis) r.textContent = nimi + ': öitä liian vähän, valitse pidempi jakso.';
+      else { r.appendChild(el('span', 'merkki ' + (x.huono ? 'huomio' : x.selva ? 'hyva' : 'kesken'), (x.huono ? '! ' : x.selva ? '✓ ' : '≈ ') + nimi + ' ' + d(x.ero, x.pohja))); r.appendChild(document.createTextNode(' (' + f(x.pohja) + ' → ' + f(x.ka) + '), ' + (x.selva ? 'selvä muutos.' : 'ei selvää muutosta.') + (x.katkos && x.selva ? ' Data vaihtui 28.11., joten tämä voi olla mittaustavan ero.' : ''))); }
+      hd.appendChild(r);
+    }
+    k.appendChild(hd);
     const vy = v.viime, osat = [vy.uni !== null ? hm(vy.uni) : null, vy.hrv !== null ? 'HRV ' + des(vy.hrv) : null, vy.syke !== null ? 'leposyke ' + des(vy.syke) : null, vy.pisteet !== null ? 'unipisteet ' + des(vy.pisteet) : null].filter(Boolean);
     k.appendChild(el('p', 'pieni', 'Viimeisin yö (' + pv(vy.pvm) + '): ' + osat.join(', ') + '. Yhdestä yöstä ei kannata päätellä.'));
     const vajaat = y.filter(r => r.vajaa && r.pvm >= U.siirra(v.pvm, -34)).length;
@@ -505,6 +659,8 @@
     let polku = '', auki = false;
     pvt.forEach((d, i) => { if (d.ka === null) { auki = false; return; } polku += (auki ? 'L' : 'M') + X(i).toFixed(1) + ',' + Y(d.ka).toFixed(1); auki = true; });
     if (polku) g.appendChild(s('path', { d: polku, fill: 'none', stroke: '#0a2658', 'stroke-width': 5, 'stroke-linejoin': 'round' })); if (raja) g.appendChild(s('line', { x1: vas, x2: L - oik, y1: Y(raja.v), y2: Y(raja.v), stroke: 'var(--hiljainen)', 'stroke-width': 1.5, 'stroke-dasharray': '6 4' })); if (polku) g.appendChild(s('path', { d: polku, fill: 'none', stroke: 'var(--sarja-ka)', 'stroke-width': 2.5, 'stroke-linejoin': 'round', 'stroke-linecap': 'round' }));
+    const kk = pvt.findIndex(d => d.p === R.katkos);
+    if (kk > 0 && !esim) { const x = X(kk) - lev / 2; g.appendChild(s('line', { x1: x, x2: x, y1: yla - 4, y2: H - ala, stroke: 'var(--teksti)', 'stroke-width': 1, 'stroke-dasharray': '2 3' })); const t = s('text', { x: x + (kk > N * 0.7 ? -4 : 4), y: 11, 'text-anchor': kk > N * 0.7 ? 'end' : 'start' }); t.textContent = 'data vaihtui 28.11.'; g.appendChild(t); }
     const osoitin = s('line', { y1: yla, y2: H - ala, stroke: 'var(--teksti)', 'stroke-width': 1 }); g.appendChild(osoitin);
     let nyt = N - 1;
     function nayta(i) {
@@ -529,11 +685,41 @@
     $('yotaulukko').replaceChildren(l.length ? taulukko(['Aamu', 'Uni', 'HRV', 'Syke'].concat(pist ? ['Pisteet'] : []), l.map(r => [VK[U.vkpv(r.pvm)] + ' ' + pv(r.pvm), r.vajaa ? 'vajaa' : v0(r.uni, hm), v0(r.hrv, des), v0(r.syke, des)].concat(pist ? [v0(r.pisteet, des)] : []))) : el('p', 'pieni', 'Ei tietoja vielä.'));
   }
 
+  // ---------- vuorot ----------
+  const vkoNimi = ma => pv(ma) + '–' + pv(U.siirra(ma, 6));
+  function muutaV(uusi) { if (esim) esim.V = uusi; else { omatA.V = uusi; if (!kirjoitaA()) $('haku').textContent = 'Selain esti vuorojen tallennuksen.'; } piirraMerkinta(); piirraVuorot(); piirraTekijat(); }
+  function piirraVuorot() {
+    const k = $('vuorot'), nyt = U.maanantai(tanaan()), asetettu = Object.keys(V().ankkurit).length > 0; k.replaceChildren(); $('viikotOsa').hidden = !asetettu;
+    if (!asetettu) {
+      k.appendChild(el('p', '', 'Kumpi vuoro on viikolla ' + vkoNimi(nyt) + '? Rytmi jatkuu siitä joka toinen viikko.'));
+      const r = el('div', 'valinnat'); for (const x of ['aamu', 'ilta']) { const b = el('button', '', VIIKOT[x]); b.type = 'button'; b.addEventListener('click', () => muutaV(U.asetaViikko(V(), nyt, x))); r.appendChild(b); } k.appendChild(r); return;
+    }
+    const sv = U.siirra(nyt, 7); k.appendChild(el('p', '', 'Tämä viikko: ' + VIIKOT[U.viikkovuoro(nyt, V())].toLowerCase() + '. Ensi viikko: ' + VIIKOT[U.viikkovuoro(sv, V())].toLowerCase() + '.'));
+    const l = U.vuorotaulu(y, V(), M()).filter(x => x.yot), merkki = (x, m) => (x.vrt && x.vrt[m].selva ? '●' : '');
+    if (l.length) {
+      const r = el('div', 'rullaa'); r.appendChild(taulukko(['Yö', 'Uni', 'Alle 7 h', 'HRV', 'Syke'], l.map(x => [{ t: LAJIT[x.laji], l: '', s: x.yot + ' yötä' }, merkki(x, 'uni') + v0(x.uni, hmL), v0(x.alle, a => des(a * 100) + ' %'), merkki(x, 'hrv') + v0(x.hrv, des), merkki(x, 'syke') + v0(x.syke, des)]))); k.appendChild(r);
+      k.appendChild(el('p', 'pieni', '● = selvä ero vapaisiin öihin.'));
+      const kl = l.filter(x => x.valotN >= 3).map(x => LAJIT[x.laji].toLowerCase() + ' ' + x.valot.replace(':', '.') + (x.sangyssaN >= 3 ? ' (sängyssä ' + hm(x.sangyssa) + ')' : ''));
+      k.appendChild(el('p', 'pieni', kl.length ? 'Valot pois tavallisesti: ' + kl.join(', ') + '.' : 'Valot pois -ajat näkyvät, kun samanlaisia öitä on merkitty kolme.'));
+    }
+    const w = $('viikot'); w.replaceChildren(); const vanhin = y.length ? U.maanantai(y[0].pvm) : nyt;
+    for (let ma = sv; ma >= vanhin; ma = U.siirra(ma, -7)) {
+      const d = el('label', 'viikko', vkoNimi(ma)), q = el('select'); for (const x of ['aamu', 'ilta', 'vapaa']) { const o = el('option', '', VIIKOT[x]); o.value = x; q.appendChild(o); }
+      q.value = U.viikkovuoro(ma, V()); const m = ma; q.addEventListener('change', () => muutaV(U.asetaViikko(V(), m, q.value))); d.appendChild(q); w.appendChild(d);
+    }
+  }
+  function piirraLaskuri() {
+    const h = $('heratys').value, x = U.valotPois(h);
+    $('valotPois').textContent = x ? 'Valot pois viimeistään ' + x.replace(':', '.') + ', jotta unta ehtii kertyä 7 h.' : 'Anna herätysaika, niin näet milloin valot pois.';
+  }
+  $('heratys').value = omatA.heratys || ''; piirraLaskuri();
+  $('heratys').addEventListener('input', () => { omatA.heratys = $('heratys').value || null; kirjoitaA(); piirraLaskuri(); });
+
   // ---------- tekijät ----------
   const LYHYT = { uni: e => etu(e.ero * 60), hrv: e => etu(e.ero / e.vertailu * 100), syke: e => etu(e.ero, 1) };
   const MITTA = { uni: e => etu(e.ero * 60) + ' min', hrv: e => etu(e.ero / e.vertailu * 100) + ' %', syke: e => etu(e.ero, 1) };
   const data = () => esim || oma;
-  const laskeTekijat = () => U.tekijat(y, data().akt, data().aktAlku, M());
+  const laskeTekijat = () => U.tekijat(y, data().akt, data().aktAlku, M(), V());
   function piirraTekijat() {
     const k = $('tekijat'); k.replaceChildren();
     const l = laskeTekijat(), valmiit = l.filter(t => Object.values(t.mitat).some(m => m && m.valmis)), kesken = l.filter(t => !valmiit.includes(t));
@@ -551,7 +737,7 @@
   }
   function piirraKk() {
     const l = U.kuukaudet(y);
-    $('kuukaudet').replaceChildren(l.length ? taulukko(['Kuukausi', 'Uni', 'Alle 7 h', 'HRV', 'Syke'], l.map(m => [{ t: KK[+m.kk.slice(5) - 1] + 'kuu', l: '', s: m.kk.slice(0, 4) + ', ' + m.yot + ' yötä' }, v0(m.uni, hm), v0(m.alle, a => des(a * 100) + ' %'), v0(m.hrv, des), v0(m.syke, des)])) : el('p', 'pieni', 'Ei tietoja vielä.'));
+    $('kuukaudet').replaceChildren(l.length ? taulukko(['Kuukausi', 'Uni', 'Alle 7 h', 'HRV', 'Syke'], l.map(m => [{ t: KK[+m.kk.slice(5) - 1] + 'kuu', l: '', s: m.kk.slice(0, 4) + ', ' + m.yot + ' yötä' }, v0(m.uni, hmL), v0(m.alle, a => des(a * 100) + ' %'), v0(m.hrv, des), v0(m.syke, des)])) : el('p', 'pieni', 'Ei tietoja vielä.'));
   }
 
   // ---------- yhteenveto ----------
@@ -561,6 +747,9 @@
       const m = v.mittarit, f = (o, g) => (o.ka === null ? '–' : g(o.ka) + ' (' + o.n + ' yötä; edelliset 28: ' + (o.pohja === null ? 'kesken ' + o.pohjaN : g(o.pohja)) + (o.raja ? ', raja ' + des(o.raja, 1) : '') + ', ' + o.tila + ')');
       r.push('Viikko ' + v.alku + '–' + v.pvm + ': ' + paatelma(v), '  uni ' + f(m.uni, hm), '  HRV ' + f(m.hrv, x => des(x, 1) + ' ms'), '  leposyke ' + f(m.syke, x => des(x, 1)));
     }
+    if (v.tila === 'ok') { const h = U.hidas(y, v.pvm); r.push('Hidas muutos, 28 yötä vs. edeltävät 90: ' + ['uni', 'hrv', 'syke'].map(q => { const x = h[q], f = q === 'uni' ? hm : z => des(z, 1); return q + ' ' + (x.valmis ? (x.selva ? '●' : '') + f(x.pohja) + ' → ' + f(x.ka) + (x.katkos ? ' (yli 28.11.)' : '') : 'kesken'); }).join(', ')); }
+    const kv = U.katkosVertailu(y); r.push('Datan vaihto 28.11., 14 yötä ennen → jälkeen: ' + ['uni', 'hrv', 'syke'].map(q => { const f = q === 'uni' ? hm : z => des(z, 1); return q + ' ' + v0(kv[q].ennen, f) + ' → ' + v0(kv[q].jalkeen, f); }).join(', '));
+    if (Object.keys(V().ankkurit).length) { r.push('Vuorot (viikko ' + U.maanantai(tanaan()) + ' = ' + U.viikkovuoro(U.maanantai(tanaan()), V()) + ', korjattuja ankkureita ' + Object.keys(V().ankkurit).length + ', vapaita viikkoja ' + Object.keys(V().vapaat).length + '):'); for (const x of U.vuorotaulu(y, V(), M())) r.push('  ' + x.laji + ': ' + x.yot + ' yötä, uni ' + v0(x.uni, hm) + ', alle 7 h ' + v0(x.alle, a => des(a * 100) + ' %') + ', HRV ' + v0(x.hrv, z => des(z, 1)) + ', syke ' + v0(x.syke, z => des(z, 1)) + ', valot pois ' + (x.valot || '–') + ' (n ' + x.valotN + '), sängyssä ' + v0(x.sangyssa, hm)); } else r.push('Vuorot: rytmiä ei ole asetettu');
     r.push('Kuukaudet:'); for (const m of U.kuukaudet(y)) r.push('  ' + m.kk + ': uni ' + v0(m.uni, hm) + ' (' + m.yot + ' yötä, alle 7 h ' + v0(m.alle, a => des(a * 100) + ' %') + '), HRV ' + v0(m.hrv, x => des(x, 1)) + ', syke ' + v0(m.syke, x => des(x, 1)));
     r.push('Tekijät (● = selvä, 99,8 %):');
     for (const t of laskeTekijat()) r.push('  ' + t.nimi + ' ' + t.na + ' vs. ' + t.nb + ': ' + ['uni', 'hrv', 'syke'].map(m => { const e = t.mitat[m]; return m + ' ' + (!e || !e.valmis ? '–' : (e.selva ? '●' : '') + MITTA[m](e)); }).join(', '));
@@ -568,19 +757,21 @@
     return r.join('\n');
   }
   $('kopioi').addEventListener('click', async () => {
+    if (esim) { $('kopioTila').textContent = 'Esimerkkiä ei voi kopioida. Palaa ensin omiin tietoihin.'; return; }
     const t = yhteenveto();
     try { await navigator.clipboard.writeText(t); $('kopioTila').textContent = 'Kopioitu.'; $('kopioTeksti').hidden = true; }
     catch (e) { const a = $('kopioTeksti'); a.value = t; a.hidden = false; a.focus(); a.select(); $('kopioTila').textContent = 'Kopioi teksti laatikosta.'; }
   });
-  $('vie').addEventListener('click', () => { $('varmuus').value = JSON.stringify({ unitutka: 1, m: omatM }); $('varmuus').select(); $('varmuusTila').textContent = Object.keys(omatM).length + ' merkintää. Kopioi teksti talteen.'; });
+  $('vie').addEventListener('click', () => { $('varmuus').value = JSON.stringify({ unitutka: 1, m: omatM, asetukset: omatA }); $('varmuus').select(); $('varmuusTila').textContent = Object.keys(omatM).length + ' merkintää. Kopioi teksti talteen.'; });
   $('tuo').addEventListener('click', () => {
-    let u; try { const d = JSON.parse($('varmuus').value); if (!d || d.unitutka !== 1 || !d.m || typeof d.m !== 'object') throw 0; u = siistiKaikki(d.m); } catch (e) { $('varmuusTila').textContent = 'Teksti ei ole Unitutkan varmuuskopio. Mitään ei muutettu.'; return; }
+    let u, as = null; try { const d = JSON.parse($('varmuus').value); if (!d || d.unitutka !== 1 || !d.m || typeof d.m !== 'object') throw 0; u = siistiKaikki(d.m); if (d.asetukset) as = siistiA(d.asetukset); } catch (e) { $('varmuusTila').textContent = 'Teksti ei ole Unitutkan varmuuskopio. Mitään ei muutettu.'; return; }
     const uudet = Object.keys(u).filter(k => !omatM[k]).length; omatM = { ...u, ...omatM };
-    $('varmuusTila').textContent = kirjoitaM(omatM) ? 'Palautettu ' + uudet + ' puuttuvaa merkintää. Nykyisiä ei korvattu.' : 'Selain esti tallennuksen.'; avaaPv(valittuPv); piirraTekijat();
+    if (as && !Object.keys(omatA.V.ankkurit).length && Object.keys(as.V.ankkurit).length) { omatA = { V: as.V, heratys: omatA.heratys || as.heratys }; kirjoitaA(); $('heratys').value = omatA.heratys || ''; piirraLaskuri(); }
+    $('varmuusTila').textContent = kirjoitaM(omatM) ? 'Palautettu ' + uudet + ' puuttuvaa merkintää. Nykyisiä ei korvattu.' : 'Selain esti tallennuksen.'; avaaPv(valittuPv); piirraVuorot(); piirraTekijat();
   });
 
   // ---------- haku ----------
-  function piirraKaikki() { y = U.yot(data().hv).filter(r => r.pvm <= tanaan()); piirraViikko(); piirraKuva(); piirraYot(); piirraTekijat(); piirraKk(); }
+  function piirraKaikki() { y = U.yot(data().hv).filter(r => r.pvm <= tanaan()); piirraViikko(); piirraKuva(); piirraYot(); piirraVuorot(); piirraTekijat(); piirraKk(); }
   function valimuistista() {
     const vm = K && K.valimuisti(); if (!vm) return null;
     const a = vm.akt.map(x => String(x.start_date_local || '').slice(0, 10)).filter(Boolean).sort();
@@ -598,7 +789,7 @@
   }
   $('hae').addEventListener('click', () => { if (esim) esimerkkiPois(); hae(); });
   $('jakso').addEventListener('change', () => { if (!esim) hae(); });
-  function esimerkkiPois() { esim = null; $('esimerkkiPalkki').hidden = true; $('esimerkki').hidden = false; avaaPv(tanaan()); piirraKaikki(); }
+  function esimerkkiPois() { esim = null; $('esimerkkiPalkki').hidden = true; $('esimerkki').hidden = false; $('kopioTila').textContent = ''; avaaPv(tanaan()); piirraKaikki(); }
   $('esimerkki').addEventListener('click', () => { esim = U.esimerkki(tanaan(), 120); $('esimerkkiPalkki').hidden = false; $('esimerkki').hidden = true; avaaPv(tanaan()); piirraKaikki(); window.scrollTo(0, 0); });
   $('esimerkkiPois').addEventListener('click', esimerkkiPois);
 
