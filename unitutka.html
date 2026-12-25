@@ -6,6 +6,9 @@
 <meta name="theme-color" content="#0a2150">
 <meta name="robots" content="noindex">
 <title>Unitutka</title>
+<link rel="manifest" href="unitutka.webmanifest">
+<link rel="icon" type="image/png" sizes="48x48" href="unitutka-48.png">
+<link rel="apple-touch-icon" href="unitutka-maskable-192.png">
 <!--
   Unitutka v003 (25.12.2026) – uni ja päivän harjoitus Kuntotutkan datalla.
   Paikka: kuntotutka-varaston juuri, samassa kansiossa kuin garmin-v1.js. Osoite: lohirosvo.github.io/kuntotutka/unitutka.html
@@ -28,6 +31,7 @@
     min-height: 100vh; padding: 12px; padding-top: calc(12px + env(safe-area-inset-top)); padding-bottom: calc(24px + env(safe-area-inset-bottom)); }
   main { max-width: 640px; margin: 0 auto; }
   h1 { margin: 0 0 2px; font: 900 24px/1.1 system-ui, sans-serif; text-transform: uppercase; letter-spacing: .04em; color: var(--otsikko); }
+  .ylos { display: flex; align-items: center; gap: 12px; } .ylos img { flex: none; }
   h2 { margin: 0 0 8px; font-size: 18px; color: var(--otsikko); }
   p { margin: 6px 0; }
   a { color: var(--info); }
@@ -102,8 +106,8 @@
 </head>
 <body>
 <main>
-  <h1>Unitutka</h1>
-  <div class="pieni">Garmin → intervals.icu → <a href="./">Kuntotutka</a> → uni</div>
+  <header class="ylos"><img src="unitutka-192.png" alt="" width="56" height="56" onerror="this.remove()"><div><h1>Unitutka</h1>
+  <div class="pieni">Garmin → intervals.icu → <a href="./">Kuntotutka</a> → uni</div></div></header>
 
   <div id="esimerkkiPalkki" class="esimerkki" hidden>
     <b>Esimerkki: luvut ovat keksittyjä.</b> Mitään ei tallenneta.

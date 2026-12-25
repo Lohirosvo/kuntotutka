@@ -1,0 +1,38 @@
+{
+  "id": "/kuntotutka/unitutka.html",
+  "name": "Unitutka",
+  "short_name": "Unitutka",
+  "description": "Uni, palautuminen ja päivän harjoitus Garminin datalla",
+  "lang": "fi",
+  "start_url": "./unitutka.html",
+  "scope": "./",
+  "display": "standalone",
+  "background_color": "#0a2150",
+  "theme_color": "#0a2150",
+  "icons": [
+    {
+      "src": "unitutka-192.png",
+      "sizes": "192x192",
+      "type": "image/png",
+      "purpose": "any"
+    },
+    {
+      "src": "unitutka-512.png",
+      "sizes": "512x512",
+      "type": "image/png",
+      "purpose": "any"
+    },
+    {
+      "src": "unitutka-maskable-192.png",
+      "sizes": "192x192",
+      "type": "image/png",
+      "purpose": "maskable"
+    },
+    {
+      "src": "unitutka-maskable-512.png",
+      "sizes": "512x512",
+      "type": "image/png",
+      "purpose": "maskable"
+    }
+  ]
+}
