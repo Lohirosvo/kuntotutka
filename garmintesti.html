@@ -1,0 +1,53 @@
+<!doctype html>
+<html lang="fi">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="robots" content="noindex">
+<title>Garmin-yhteystesti</title>
+<!-- Testaa vain, salliiko Garminin henkilökohtainen rajapinta kutsut selaimesta. Lähettää tahallaan väärän avaimen. Ei tallenna mitään, ei kysy avainta. -->
+<style>
+  body { margin: 0; padding: 16px; background: #0a2150; color: #eef7ff; font: 17px/1.45 system-ui, sans-serif; }
+  main { max-width: 600px; margin: 0 auto; }
+  h1 { font-size: 22px; color: #ffc928; margin: 0 0 8px; }
+  .kortti { background: rgba(9, 36, 88, .92); border: 1px solid #2c78c8; border-radius: 12px; padding: 14px; margin: 12px 0; }
+  #tulos { font-size: 20px; font-weight: 700; }
+  li { margin: 6px 0; } ul { padding-left: 20px; margin: 8px 0 0; }
+  .pieni { font-size: 14px; color: #a9c7e4; }
+  button { font: 600 16px system-ui, sans-serif; min-height: 46px; padding: 10px 16px; border-radius: 10px; border: 0; background: #ffc928; color: #0a1f4d; }
+</style>
+</head>
+<body>
+<main>
+  <h1>Garmin-yhteystesti</h1>
+  <p class="pieni">Sivu lähettää Garminille tahallaan väärän avaimen. Se ei kysy eikä tallenna mitään.</p>
+  <div class="kortti"><div id="tulos" role="status">Testataan…</div><ul id="rivit"></ul></div>
+  <button id="uudelleen" type="button">Testaa uudelleen</button>
+</main>
+<script>
+(function () {
+  'use strict';
+  const OSOITE = 'https://personal.connectapi.garmin.com', $ = id => document.getElementById(id);
+  const KOKEET = [
+    { nimi: 'Lupapyyntö', polku: '/personalapitoken-service/personal-api/personal-api-key/token', asetukset: { method: 'POST', headers: { Authorization: 'ApiKey testi-ei-oikea-avain' } } },
+    { nimi: 'Sykepyyntö', polku: '/wellness-service/wellness/dailyHeartRate?date=2026-12-21', asetukset: { headers: { Authorization: 'Bearer testi-ei-oikea-lupa' } } }
+  ];
+  const aika = () => (AbortSignal.timeout ? AbortSignal.timeout(20000) : undefined);
+  async function koe(k) {
+    try { const v = await fetch(OSOITE + k.polku, { ...k.asetukset, credentials: 'omit', cache: 'no-store', signal: aika() }); return { ok: true, t: k.nimi + ': vastaus saatiin, koodi ' + v.status }; }
+    catch (e) { return { ok: false, t: k.nimi + ': selain ei saanut lukea vastausta (' + e.name + ')' }; }
+  }
+  // Ilman lukuoikeutta: kertoo vain, vastaako palvelin ylipäätään.
+  async function tavoitettavissa() { try { await fetch(OSOITE + '/', { mode: 'no-cors', credentials: 'omit', cache: 'no-store', signal: aika() }); return true; } catch (e) { return false; } }
+  async function aja() {
+    $('uudelleen').disabled = true; $('tulos').textContent = 'Testataan…'; $('rivit').replaceChildren();
+    const r = [await koe(KOKEET[0]), await koe(KOKEET[1])], verkko = r.some(x => x.ok) || await tavoitettavissa();
+    $('tulos').textContent = !verkko ? 'Garminin palvelimeen ei saatu yhteyttä. Tarkista verkko ja testaa uudelleen.' : r.every(x => x.ok) ? 'TOIMII: puhelinversio on mahdollinen.' : r.some(x => x.ok) ? 'OSITTAIN: vain toinen pyyntö toimii.' : 'ESTETTY: selain ei saa lukea Garminin vastauksia.';
+    for (const x of r.concat([{ t: 'Palvelin ' + (verkko ? 'vastaa' : 'ei vastaa') + ', ' + new Date().toLocaleString('fi-FI') }])) { const li = document.createElement('li'); li.textContent = x.t; $('rivit').appendChild(li); }
+    $('uudelleen').disabled = false;
+  }
+  $('uudelleen').addEventListener('click', aja); aja();
+})();
+</script>
+</body>
+</html>
